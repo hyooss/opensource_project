@@ -8,7 +8,7 @@ const files = new Map([
   ['/demo/style.css', ['demo/style.css', 'text/css']],
   ['/demo/product.js', ['demo/product.js', 'text/javascript']],
   ['/demo/boot.js', ['demo/boot.js', 'text/javascript']],
-  ...['fit.js', 'catalog.js', 'app.js'].map(file =>
+  ...['fit.js', 'catalog.js', 'body.js', 'app.js'].map(file =>
     ['/extension/' + file, ['extension/' + file, 'text/javascript']])
 ]);
 const { evaluate, fits } = globalThis.FitBuddyFit;
