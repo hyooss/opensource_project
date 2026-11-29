@@ -11,7 +11,7 @@
       const url = new URL(href, base);
       const site = siteFor(url.hostname);
       const id = site && url.protocol === 'https:' && url.pathname.match(sites[site].path)?.[1];
-      return id ? { id, site, url: url.origin + url.pathname } : null;
+      return id ? { id, site, url: (site === 'ably' ? 'https://mobile.a-bly.com' : url.origin) + url.pathname } : null;
     } catch { return null; }
   }
 

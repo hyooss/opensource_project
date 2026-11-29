@@ -45,7 +45,7 @@ const sample = [
   { option: 'M', height: 160, weight: 49, text: '허리가 편해요' },
   { option: 'M', height: 175, weight: 65, text: '따뜻해요' }
 ];
-assert.match(reviews.overview(sample,'S',{height:160,weight:50}).similar,/S · 1건.*기장이 길다/);
+assert.match(reviews.overview(sample,'S',{height:160,weight:50}).similar,/S · 1건.*기장 관련.*길다/);
 assert.match(reviews.overview(sample,'M',{height:160,weight:50}).general,/M 구매 후기 · 분석 표본 2건/);
 assert.match(reviews.overview(sample,'L',{height:160,weight:50}).general,/상품 전체 · 분석 표본 3건/);
 assert.equal(reviews.sizeMatches('롱 / S', 'S · 숏'), false);
@@ -87,3 +87,24 @@ const scoped = reviews.overview(selected,'L',{height:160,weight:50},sample);
 assert.match(scoped.overall,/분석 표본 3건/);
 assert.match(scoped.selected,/분석 표본 1건/);
 console.log('CREMA 주소 검증, 기장 옵션과 단면·둘레 판정 보류 통과');
+
+const lengthProduct = {category:'bottom', sizes: new Map([
+  ['XS · 160', {waist:{cm:35,unit:'flat'}}],
+  ['S · 160', {waist:{cm:37,unit:'flat'}}],
+  ['S · 155', {waist:{cm:39,unit:'flat'}}]
+])};
+assert.deepEqual(globalThis.FitBuddyFit.sizeParts('M · 기모/융기모 · 롱'), {size:'M · 기모/융기모',variant:'롱'});
+assert.equal(recommend(lengthProduct,'XS · 160',{fit:'neat',garment:{waist:39}}).alternative.size,'S · 160');
+const fitNotes = [
+  {option:'M', text:'허리는 편하지만 허벅지가 타이트해요.'},
+  {option:'M', text:'허벅지가 넉넉해요.'}
+];
+const fitReview = reviews.overview(fitNotes,'M',{}).selected;
+assert.match(fitReview,/허벅지 관련.*타이트하다.*넉넉하다.*의견이 나뉘었어/);
+assert.match(fitReview,/허리 관련.*편하다/);
+const previews = [{text:'따뜻해요'},{text:'허리가 타이트해요'},{text:'편해요'}];
+previews.preview = true;
+previews.total = 5039;
+assert.match(reviews.overview(previews,'',{}).overall,/공개 미리보기 후기 3건/);
+assert.match(reviews.overview(previews,'',{}).counts,/5,039건/);
+console.log('동일 기장 추천과 부위별 상반된 후기 검증 통과');
