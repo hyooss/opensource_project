@@ -52,6 +52,11 @@ async function run() {
   try {
     await call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
     await open('slim');
+    if (!mode) {
+      await evaluate("localStorage.removeItem('fit-buddy-profile')");
+      await call('Page.reload');
+      await until(() => evaluate(`${shadow('form')}?.elements.height.value === ''`));
+    }
     await evaluate(`${shadow('.settings')}.click()`);
     const canvas = shadow('.body-choice canvas');
     await until(() => evaluate(`${canvas}.getContext('2d').getImageData(0,0,140,160).data.some((v,i)=>i%4===3&&v>0)`));
@@ -83,12 +88,12 @@ async function run() {
     const pick = () => evaluate(`${shadow('.pick')}.click()`);
     await pick();
     await drag(x, y, x + 160, y + 170);
-    assert.match(await message(), /3cm 좁아/);
+    assert.match(await message(), /어깨.*타이트/);
     await pick();
     await drag(2, 720, 70, 780);
-    assert.match(await message(), /상품 사진을 네모로/);
+    assert.match(await message(), /상품 사진 한 장을 네모로/);
     await open('roomy');
-    await until(async () => /이거 입고 싶어!.*2cm 넓어/.test(await message()));
+    await until(async () => /이거 입고 싶어!.*어깨는 조건에 맞아/.test(await message()));
     assert.equal(await evaluate(`${shadow('.floating-avatar')}.dataset.hair`), 'wavy');
     assert.equal(await evaluate(`${shadow('.floating-avatar')}.hasAttribute('data-glasses')`), true);
     assert.deepEqual(await evaluate(`(() => { const form = ${shadow('form')};
@@ -101,12 +106,39 @@ async function run() {
     await drag(x + 160, y + 170, x, y);
     assert.match(await message(), /어떤 사이즈/);
     await evaluate(`${shadow('.sizes button:last-child')}.click()`);
-    assert.match(await message(), /L 사이즈.*4cm 넓어/);
+    assert.match(await message(), /L 사이즈.*여유가 클 수 있어/);
     await open('missing');
     assert.equal(await message(), '');
     await pick();
     await drag(x, y, x + 160, y + 170);
-    assert.match(await message(), /어깨 실측을 확인할 수 없어/);
+    assert.match(await message(), /이 상품의 실측을 확인할 수 없어/);
+    await open('pants');
+    await evaluate(`${shadow('.settings')}.click()`);
+    const waist = shadow('[name="body-waist"]');
+    const slider = shadow('.measure-pair:has([name="body-waist"]) input[type="range"]');
+    const model = shadow('.body-preview');
+    const before = await evaluate(`${model}.toDataURL()`);
+    await evaluate(`const range = ${slider}; range.value = '76'; range.dispatchEvent(new Event('input', { bubbles: true }));`);
+    assert.equal(await evaluate(`${waist}.valueAsNumber`), 76);
+    await until(async () => (await evaluate(`${model}.toDataURL()`)) !== before);
+    await evaluate(`(() => {
+      const form = ${shadow('form')};
+      form.elements.namedItem('body-thigh').value = '58';
+      form.elements.fit.value = 'neat';
+      const tabs = form.querySelector('.avatar-tabs');
+      tabs.children[0].click();
+      form.querySelector('.avatar-options button:nth-child(3)').click();
+      form.requestSubmit();
+    })()`);
+    assert.equal(await evaluate(`${shadow('.floating-avatar')}.dataset.face`), 'square');
+    await pick();
+    await drag(x,y,x+150,y+150);
+    assert.match(await message(), /63 사이즈.*타이트/);
+    await evaluate(`${shadow('.sizes button:nth-child(2)')}.click()`);
+    assert.match(await message(), /이거 입고 싶어! 65 사이즈/);
+    assert.match(await evaluate(`${shadow('.evidence')}.textContent`), /39 × 2 = 78/);
+    await evaluate(`${shadow('.sizes button:nth-child(3)')}.click()`);
+    assert.match(await message(), /67 사이즈.*여유가 클 수 있어.*65 사이즈/);
     if (process.argv.includes('--live')) {
       const result = await call('Page.navigate', { url: 'https://www.musinsa.com/products/3138641' });
       console.log('Live navigation:', result.errorText || 'navigated');

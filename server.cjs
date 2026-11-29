@@ -11,7 +11,7 @@ const files = new Map([
   ...['fit.js', 'catalog.js', 'body.js', 'app.js'].map(file =>
     ['/extension/' + file, ['extension/' + file, 'text/javascript']])
 ]);
-const { evaluate, fits } = globalThis.FitBuddyFit;
+const { fits } = globalThis.FitBuddyFit;
 
 async function dialogue(request) {
   if (!process.env.GEMINI_API_KEY) return {};
@@ -20,28 +20,30 @@ async function dialogue(request) {
     body += chunk;
     if (body.length > 4096) return {};
   }
-  const { size, fit, shoulder, reference } = JSON.parse(body);
-  const validMeasure = value => Number.isFinite(value) && value >= 20 && value <= 100;
-  if (typeof size !== 'string' || !/^[A-Z0-9가-힣() /-]{1,14}$/.test(size) ||
-      !Object.hasOwn(fits, fit) || !validMeasure(shoulder) || !validMeasure(reference)) return {};
-  const { delta, matches } = evaluate(reference, shoulder, fit);
-  const movement = delta > 0 ? '넓' : delta < 0 ? '좁' : '같';
+  const { size, fit, summary } = JSON.parse(body);
+  if (typeof size !== 'string' || !/^[A-Z0-9가-힣() /-]{1,32}$/i.test(size) ||
+      !Object.hasOwn(fits, fit) || typeof summary !== 'string' || summary.length > 360 ||
+      !summary.includes(size + ' 사이즈')) return {};
+  const matches = summary.startsWith('이거 입고 싶어!');
+  const alternative = summary.match(/([^ .]+) 사이즈가 원하는 핏에 더 가까워\.$/)?.[1];
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent', {
     method: 'POST', signal: AbortSignal.timeout(3600),
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
     body: JSON.stringify({ contents: [{ parts: [{ text:
-      `쇼핑 친구 캐릭터로 한국어 반말 1~2문장을 작성해. 사이즈 ${size}, 기준 셔츠 대비 어깨 ${Math.abs(delta)}cm, 비교 ${movement}, 선호 ${fits[fit]}, 조건 ${matches ? '충족' : '미충족'}. ` +
-      '사이즈, 차이(cm), 비교 방향을 그대로 포함해. 차이가 0이면 0cm라고 쓰고 같다고 표현해. 다른 수치와 신체 평가는 금지. 조건 충족이면 “이거 입고 싶어!”로 시작하고 아니면 이 표현을 쓰지 마.'
+      `다음은 계산된 옷 핏 판정의 요약이야. 선호는 ${fits[fit]}이야. 의미와 사이즈를 유지하면서 한국어 반말로 짧게 다듬어. ` +
+      '타이트·여유·기장 판단을 뒤집지 말고, 대안이 있으면 그 사이즈를 그대로 말해. 새 사실이나 신체 평가를 추가하지 마. ' +
+      '좋은 핏이면 “이거 입고 싶어!”로 시작해. 요약: ' + summary
     }] }], generationConfig: { maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } })
   });
   if (!response.ok) return {};
   const data = await response.json();
   const text = data.candidates?.[0]?.content?.parts?.map(part => part.text).join('').trim();
-  if (!text || text.length > 180 || !text.includes(size) || !text.includes(movement) ||
-      !text.includes(Math.abs(delta) + 'cm') || matches !== text.startsWith('이거 입고 싶어!') ||
-      (!matches && text.includes('이거 입고 싶어'))) return {};
+  if (!text || text.length > 320 || !text.includes(size) ||
+      matches !== text.startsWith('이거 입고 싶어!') ||
+      (!matches && text.includes('이거 입고 싶어')) ||
+      (alternative && !text.includes(alternative))) return {};
   return { text };
 }
 

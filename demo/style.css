@@ -9,3 +9,8 @@ nav{display:flex;gap:8px;margin:10px 0 25px;flex-wrap:wrap}nav a{color:#493469;t
 .category{color:#6a5982;font-size:13px}h1{margin:5px 0;font-size:clamp(28px,5vw,55px);letter-spacing:-.07em}.desc{color:#58516a;margin-bottom:24px}select{display:block;margin:6px 0 25px;padding:8px 12px;border-radius:8px;border:1px solid #bcb1cd;background:#fff;color:inherit;font:inherit}
 table{border-collapse:collapse;width:100%;text-align:left;background:white}caption{text-align:left;font-weight:650;margin-bottom:6px}td,th{padding:9px 12px;border-bottom:1px solid #e3deeb}th{background:#efe9f7}
 @media(max-width:660px){.product{grid-template-columns:1fr;gap:15px}main{padding-bottom:175px}}
+
+.pants .studio{background:radial-gradient(#edf6ff,#c5d4e5)}
+.pants .shirt:before{background:linear-gradient(92deg,#314264,#788da8 49%,#45597d 51%,#293952);clip-path:polygon(22% 8%,78% 8%,87% 95%,53% 95%,50% 50%,47% 95%,13% 95%)}
+.pants .shirt i{inset:9% 22% auto;height:6%;clip-path:none;background:#17244044}
+.pants .shirt b{top:14%;bottom:62%}

@@ -14,5 +14,72 @@
     return `${matches ? '이거 입고 싶어! ' : ''}${size} 사이즈는 네가 편하게 입는 셔츠와 비교하면 어깨가 ${comparison}. ${fits[fit]} 조건${matches ? '에 맞아' : '에서 벗어나'}.`;
   }
 
-  globalThis.FitBuddyFit = { evaluate, dialogue, fits, ranges };
+  const fields = {
+    shoulder: ['어깨', 'width'], chest: ['가슴', 'flat'], sleeve: ['소매', 'length'],
+    topLength: ['상의 총장', 'length'], waist: ['허리', 'flat'], hip: ['엉덩이', 'flat'],
+    thigh: ['허벅지', 'flat'], rise: ['밑위', 'length'], inseam: ['인심', 'length'],
+    bottomLength: ['바지 총장', 'length']
+  };
+  const categoryFields = { top: ['shoulder', 'chest', 'sleeve', 'topLength'],
+    bottom: ['waist', 'hip', 'thigh', 'rise', 'inseam', 'bottomLength'] };
+  const ease = { chest: [8, 12], waist: [2, 5], hip: [4, 8], thigh: [2, 5] };
+
+  function compare(row, category, profile) {
+    const facts = [];
+    const missing = [];
+    for (const key of categoryFields[category] ?? []) {
+      const measurement = row?.[key];
+      const garment = profile.garment?.[key] ?? (key === 'shoulder' ? profile.reference : null);
+      const bodyKey = key === 'sleeve' ? 'arm' : key;
+      const body = profile.measures?.[bodyKey];
+      const [label, kind] = fields[key];
+      const useGarment = Number.isFinite(garment);
+      if (!useGarment && !Number.isFinite(body)) continue;
+      if (!measurement) { missing.push(label); continue; }
+      const base = useGarment ? garment : body;
+      const flat = kind === 'flat';
+      const measured = flat
+        ? measurement.unit === 'circumference' ? measurement.cm / (useGarment ? 2 : 1) :
+          measurement.cm * (useGarment ? 1 : 2)
+        : measurement.cm;
+      const delta = Math.round((measured - base) * 100) / 100;
+      const shift = { neat: 0, relaxed: 3, oversized: 7 }[profile.fit] ?? 0;
+      const interval = useGarment
+        ? (key === 'shoulder' || flat ? ranges[profile.fit] ?? ranges.neat : [-2, 2])
+        : flat ? [ease[key][0] + shift, ease[key][1] + shift]
+        : key === 'shoulder' ? [0, 2 + shift] : [-2, 2];
+      const offset = delta < interval[0] ? delta - interval[0] : delta > interval[1] ? delta - interval[1] : 0;
+      facts.push({ key, label, delta, measured, base, offset, useGarment,
+        unit: flat ? (useGarment ? '단면' : '둘레 환산') : '길이', raw: measurement.cm,
+        doubled: flat && !useGarment && measurement.unit === 'flat' });
+    }
+    const score = facts.reduce((total, fact) => total + Math.abs(fact.offset), 0);
+    return { facts, missing, score, matches: facts.length > 0 && score === 0 };
+  }
+
+  function recommend(product, size, profile) {
+    const current = compare(product.sizes.get(size), product.category, profile);
+    const keys = current.facts.map(fact => fact.key).join(',');
+    const alternatives = [...product.sizes].filter(([label]) => label !== size)
+      .map(([label, row]) => ({ size: label, ...compare(row, product.category, profile) }))
+      .filter(candidate => candidate.facts.map(fact => fact.key).join(',') === keys &&
+        candidate.facts.length && candidate.score < current.score)
+      .sort((a, b) => a.score - b.score);
+    return { ...current, alternative: alternatives[0] };
+  }
+
+  function fitSummary(size, result) {
+    const parts = result.facts.map(({ label, offset, key }) => {
+      const subject = label + ((label.charCodeAt(label.length - 1) - 0xac00) % 28 ? '은' : '는');
+      if (!offset) return subject + ' 조건에 맞아';
+      const length = fields[key][1] === 'length';
+      return subject + (length ? (offset < 0 ? ' 짧을 수 있어' : ' 길 수 있어') :
+        (offset < 0 ? ' 타이트할 수 있어' : ' 여유가 클 수 있어'));
+    });
+    const alt = result.alternative;
+    return `${result.matches ? '이거 입고 싶어! ' : ''}${size} 사이즈 · ${parts.join(', ')}.` +
+      (alt ? ` ${alt.size} 사이즈가 원하는 핏에 더 가까워.` : '');
+  }
+
+  globalThis.FitBuddyFit = { evaluate, dialogue, fits, ranges, fields, categoryFields, compare, recommend, fitSummary };
 })();

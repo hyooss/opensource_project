@@ -1,17 +1,26 @@
-# KNIME 실측 검증
+# KNIME 부위별 핏 검증
 
-1. **CSV Reader**에서 `fit-cases.csv`를 읽는다. `reference_cm`과 `shoulder_cm`을 숫자로 읽고, 비어 있는 실측은 결측값으로 유지한다.
-2. **Math Formula**에서 `round(($shoulder_cm$ - $reference_cm$) * 100) / 100`을 계산해 `delta` 열을 만든다.
-3. **Rule Engine**에서 아래 규칙을 적용해 `actual` 열을 만든다.
+`fit-parts.csv`에는 예시 바지와 무신사 셔츠 실측 검증 행이 있다. `source_name`은 원본 표시명, `part`는 프로그램의 표준 부위명, `source_unit`은 치수 종류다. 범위는 프로그램에서 사용하는 시연 규칙이다.
+
+1. **CSV Reader**로 파일을 읽는다. `input_cm`과 `reference_cm`은 숫자로 읽고 빈 인심은 결측값으로 유지한다.
+2. **Rule Engine**으로 아래 규칙을 적용해 `conversion` 열을 추가한다.
 
 ```
-MISSING $shoulder_cm$ => "unknown"
-$fit$ = "neat" AND $delta$ >= -1 AND $delta$ <= 1 => "match"
-$fit$ = "relaxed" AND $delta$ >= 1 AND $delta$ <= 3 => "match"
-$fit$ = "oversized" AND $delta$ >= 3 AND $delta$ <= 6 => "match"
-TRUE => "different"
+$source_unit$ = "flat" AND $reference_kind$ = "body" => 2.0
+$source_unit$ = "circumference" AND $reference_kind$ = "garment" => 0.5
+TRUE => 1.0
 ```
 
-4. 두 번째 **Rule Engine**에서 `$expected$ = $actual$ => "PASS"`와 `TRUE => "FAIL"`로 `verification` 열을 만든다. 결과는 7행 모두 PASS가 목표다.
+3. **Math Formula**에서 `round(($input_cm$ * $conversion$ - $reference_cm$) * 100) / 100`을 계산해 `delta`를 만든다.
+4. **Rule Engine**에서 `actual` 열을 만든다.
 
-이 폴더에는 검증 입력과 구성 순서가 들어 있다. KNIME 데스크톱에서 워크플로를 실행한 결과는 포함하지 않는다.
+```
+MISSING $input_cm$ => "unknown"
+$delta$ < $allowed_min$ => "tight"
+$delta$ > $allowed_max$ => "loose"
+TRUE => "match"
+```
+
+5. 두 번째 **Rule Engine**에서 `$expected$ = $actual$ => "PASS"`, `TRUE => "FAIL"`로 `verification` 열을 만든다. 각 사이즈에서 같은 부위끼리 비교해 65가 예시 바지의 허리와 허벅지 조건을 충족하는지 확인한다.
+
+JavaScript에서 동일 CSV의 예상 결과를 `node checks/fit.cjs`로 확인할 수 있다. KNIME에서 실행한 워크플로 파일이나 결과는 포함하지 않는다.
