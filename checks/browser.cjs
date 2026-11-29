@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const file = process.env.FIT_DEMO_FILE;
-const base = file ? pathToFileURL(file).href : 'http://127.0.0.1:4173/demo/';
+const base = process.env.FIT_DEMO_URL || (file ? pathToFileURL(file).href : 'http://127.0.0.1:4173/demo/');
 const mode = file || process.argv.includes('--standalone') ? '' : '&mode=extension';
 
 async function run() {
