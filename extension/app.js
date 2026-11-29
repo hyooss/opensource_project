@@ -72,7 +72,7 @@
       .review-panel{border-top:1px solid #dcd2ec;margin-top:9px;padding-top:7px;font-size:12px;color:#453755}
       .review-panel p{margin:3px 0}.review-panel strong{display:block}
       .product-link{display:inline-block;margin-top:7px;font-size:13px;color:#5733a1}
-      .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;max-height:120px;overflow:auto}.sizes:empty{display:none}
+      .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;max-height:120px;overflow:auto}.sizes:empty{display:none}.size-group{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:flex-end;width:100%}.size-group>span{font-size:12px;margin-right:4px}
       .sizes button[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
       .hint{display:block;color:#514466;font-size:12px;margin-top:5px}
       .card-mark{position:fixed;pointer-events:none;border:3px solid #845bc7;border-radius:8px;box-shadow:0 0 0 4px #e6d7ffa0}
@@ -201,6 +201,13 @@
       return `${fact.label} · ${origin} ${fact.base}cm / 상품 ${measured}cm (${gap}cm, ${fact.unit})`;
     }) ?? [];
     const row = current?.sizes.get(manualSize || current.selected);
+    if (result && !result.facts.length && row) {
+      for (const [key, value] of Object.entries(row)) {
+        if (!value.cm) continue;
+        const label = fit.fields[key]?.[0];
+        if (label) lines.push(`${label} ${value.cm}cm${value.unit === 'flat' ? ' (단면)' : ''}`);
+      }
+    }
     for (const [key, value] of Object.entries(row?.unverified ?? {})) {
       lines.push(`${fit.fields[key][0]} ${value}cm · 단면/둘레 표기가 없어 판정 보류`);
     }
@@ -270,6 +277,17 @@
       counts.textContent = result.counts;
       reviewPanel.append(counts);
     }
+    for (const [heading, detail] of [
+      ['선택한 사이즈의 착용 후기', result.selected],
+      ['나와 비슷한 체형의 후기', result.similar],
+      ['상품 전체 의견', result.overall]
+    ]) {
+      const line = document.createElement('p');
+      const title = document.createElement('strong');
+      title.textContent = heading;
+      line.append(title, detail);
+      reviewPanel.append(line);
+    }
     if (result.ai) {
       const heading = document.createElement('strong');
       heading.textContent = '무신사 AI 요약 · 상품 전체 의견';
@@ -281,17 +299,6 @@
         line.textContent = label + ' · ' + sentences.slice(0, 240);
         reviewPanel.append(line);
       }
-    }
-    for (const [heading, detail] of [
-      ['핏버디 · 상품 전체 요약', result.overall],
-      ['핏버디 · 선택한 사이즈 후기', result.selected],
-      ['나와 비슷한 체형의 후기', result.similar]
-    ]) {
-      const line = document.createElement('p');
-      const title = document.createElement('strong');
-      title.textContent = heading;
-      line.append(title, detail);
-      reviewPanel.append(line);
     }
     reviewPanel.hidden = false;
   }
@@ -353,7 +360,8 @@
   }
 
   function refresh() {
-    const page = location.pathname + location.search;
+    const detailId = catalog.getId(location.href);
+    const page = detailId ? location.hostname + ':' + detailId : location.pathname + location.search;
     if (page !== lastPath) {
       lastPath = page;
       selectedCard = null;
@@ -373,18 +381,19 @@
     const detail = selectedCard ? null : catalog.read(productData);
     const siteSize = detail?.selected ?? '';
     if (siteSize !== lastSiteSize) {
+      if (siteSize && current?.id === detail?.id) inspected = true;
       manualSize = '';
       lastSiteSize = siteSize;
     }
-    if (detail && !detail.demo && !detail.sizes.size && detailRequested !== detail.id) {
+    if (detail && !detail.demo && (detail.site === 'musinsa' || !detail.sizes.size) && detailRequested !== detail.id) {
       detailRequested = detail.id;
       const requestedPage = lastPath;
       (detail.site === 'musinsa' ? catalog.lookup(detail) : catalog.readRendered()).then(data => {
         if (lastPath !== requestedPage) return;
         if (!data?.sizes.size) {
-          if (detail.site !== 'musinsa') window.setTimeout(() => {
+          window.setTimeout(() => {
             if (lastPath === requestedPage && !productData?.sizes.size) detailRequested = '';
-          }, 1800);
+          }, 2500);
           return;
         }
         productData = data;
@@ -393,7 +402,10 @@
     }
     current = selectedCard
       ? { ...selectedCard, selected: '', ...productData, sizes: productData?.sizes ?? new Map() }
-      : detail && { ...detail, ...(detail.sizes.size ? null : productData) };
+      : detail && (productData?.sizes.size
+        ? { ...detail, ...productData, sizes: detail.category === productData.category
+          ? new Map([...detail.sizes, ...productData.sizes]) : productData.sizes }
+        : detail);
     widget.hidden = !current && !catalog.supported();
     positionMark();
     const active = manualSize || siteSize;
@@ -401,19 +413,45 @@
     const sizeKey = JSON.stringify([labels, active]);
     if (sizeKey !== renderedSizes) {
       renderedSizes = sizeKey;
-      sizes.replaceChildren(...labels.map(size => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = size;
-        button.setAttribute('aria-pressed', String(size === active));
-        button.addEventListener('click', () => {
-          manualSize = size;
-          if (selectedCard) inspected = true;
-          // A size change on an explicitly picked item remains an explicit question.
-          refresh();
-        });
-        return button;
-      }));
+      const button = (name, chosen, action) => {
+        const element = document.createElement('button');
+        element.type = 'button';
+        element.textContent = name;
+        element.setAttribute('aria-pressed', String(chosen));
+        element.addEventListener('click', action);
+        return element;
+      };
+      const choose = label => {
+        manualSize = label;
+        inspected = true;
+        refresh();
+      };
+      const variants = new Map();
+      for (const label of labels) {
+        const { size, variant } = fit.sizeParts(label);
+        if (!variants.has(size)) variants.set(size, new Map());
+        variants.get(size).set(variant, label);
+      }
+      if (labels.some(label => fit.sizeParts(label).variant)) {
+        const selected = fit.sizeParts(active);
+        const group = (name, controls) => {
+          const row = document.createElement('div');
+          row.className = 'size-group';
+          row.setAttribute('role', 'group');
+          row.setAttribute('aria-label', name);
+          const title = document.createElement('span');
+          title.textContent = name;
+          row.append(title, ...controls);
+          return row;
+        };
+        const sizeButtons = [...variants].map(([name, lengths]) => button(name, name === selected.size,
+          () => choose(lengths.get(selected.variant) ?? lengths.get('기본') ?? lengths.values().next().value)));
+        const lengths = variants.get(selected.size);
+        const lengthButtons = [...(lengths ?? [])].filter(([name]) => name).map(([name, label]) =>
+          button(name, name === selected.variant, () => choose(label)));
+        sizes.replaceChildren(group('사이즈', sizeButtons));
+        if (lengthButtons.length) sizes.append(group('기장', lengthButtons));
+      } else sizes.replaceChildren(...labels.map(label => button(label, label === active, () => choose(label))));
     }
     const key = JSON.stringify([current?.id, active, [...(current?.sizes ?? [])],
       profile.reference, profile.fit, profile.measures, profile.garment, inspected]);

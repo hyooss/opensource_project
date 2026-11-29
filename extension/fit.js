@@ -57,21 +57,34 @@
     return { facts, missing, score, matches: facts.length > 0 && score === 0 };
   }
 
+  function sizeParts(label) {
+    const parts = (label || '').split(' · ');
+    const variant = parts.length > 1 && /^(?:숏|기본|롱|SHORT|REGULAR|LONG|1\d{2})$/i.test(parts.at(-1))
+      ? parts.pop() : '';
+    return { size: parts.join(' · '), variant };
+  }
+
   function recommend(product, size, profile) {
     const current = compare(product.sizes.get(size), product.category, profile);
     const keys = current.facts.map(fact => fact.key).join(',');
+    const { variant } = sizeParts(size);
     const alternatives = [...product.sizes].filter(([label]) => label !== size)
       .map(([label, row]) => ({ size: label, ...compare(row, product.category, profile) }))
       .filter(candidate => candidate.facts.map(fact => fact.key).join(',') === keys &&
         candidate.facts.length && candidate.score < current.score)
-      .sort((a, b) => a.score - b.score);
+      .sort((a, b) => {
+        const sameLength = label => variant && sizeParts(label).variant === variant ? 1 : 0;
+        return sameLength(b.size) - sameLength(a.size) || a.score - b.score;
+      });
     return { ...current, alternative: alternatives[0] };
   }
 
   function fitSummary(size, result) {
     const alt = result.alternative;
     const opening = result.matches ? `이거 입고 싶어! ${size} 사이즈가 원하는 핏에 가까워 보여.`
-      : alt ? `${alt.size} 사이즈가 원하는 핏에 더 가까워 보여.`
+      : alt ? `${alt.size} 사이즈가 원하는 핏에 더 가까워 보여.` +
+          (sizeParts(size).variant && sizeParts(alt.size).variant !== sizeParts(size).variant
+            ? ' 기장 옵션도 달라서 총장을 확인해줘.' : '')
         : `${size} 사이즈는 네가 원하는 핏과 조금 다를 수 있어.`;
     const outside = result.facts.filter(fact => fact.offset)
       .sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset)).slice(0, 2);
@@ -91,5 +104,5 @@
       (goodLength ? ` ${goodLength.label} 길이는 괜찮아 보여.` : '');
   }
 
-  globalThis.FitBuddyFit = { evaluate, dialogue, fits, ranges, fields, categoryFields, compare, recommend, fitSummary };
+  globalThis.FitBuddyFit = { evaluate, dialogue, fits, ranges, fields, categoryFields, compare, recommend, fitSummary, sizeParts };
 })();

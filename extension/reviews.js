@@ -140,12 +140,42 @@
     return (option.toUpperCase() === base || tokens.includes(base)) && variants.every(variant => tokens.includes(variant));
   }
 
-  function summarize(rows) {
+  const tight = /타이트|조이|조여|끼(?:어|고|는)|꽉|작아|좁/;
+  const roomy = /넉넉|여유|널널|남아/;
+  const comfortable = /편하|편해|편했|잘 맞|딱 맞/;
+  const longer = /길어|길고|길었|깁니다|길다|길긴|끌려|수선/;
+  const shorter = /짧아|짧고|짧았|짧다|짧긴/;
+  const fitSignals = [
+    ['허리', /허리|밴딩/, [['편하다', comfortable], ['타이트하다', tight], ['넉넉하다', roomy]]],
+    ['허벅지', /허벅지/, [['편하다', comfortable], ['타이트하다', tight], ['넉넉하다', roomy]]],
+    ['엉덩이', /엉덩이|골반|힙/, [['편하다', comfortable], ['타이트하다', tight], ['넉넉하다', roomy]]],
+    ['어깨', /어깨/, [['타이트하다', tight], ['넉넉하다', roomy]]],
+    ['가슴', /가슴/, [['타이트하다', tight], ['넉넉하다', roomy]]],
+    ['기장', /기장|총장/, [['길다', longer], ['짧다', shorter], ['잘 맞다', comfortable]]],
+    ['소매', /소매/, [['길다', longer], ['짧다', shorter], ['잘 맞다', comfortable]]]
+  ];
+
+  function summarize(rows, prioritizeFit = true) {
     if (!rows.length) return '확인할 수 있는 후기가 없어.';
-    const ranked = signals.map(([label, pattern]) => [label, rows.filter(row => pattern.test(row.text)).length])
-      .filter(([, count]) => count > 0).sort((a,b) => b[1] - a[1]).slice(0, 2);
-    if (!ranked.length) return '핏이나 소재에서 요약할 만한 공통 의견을 확인하기 어려워.';
-    return ranked.map(([label, count]) => label + ' ' + count + '건').join(' · ') + '.';
+    const parts = rows.map(row => row.text.split(/[.!?\n]|(?:지만|는데|으나|반면|한데)/));
+    const fit = fitSignals.map(([part, named, judgments]) => {
+      const results = judgments.map(([label, judgment]) => [label, parts.filter(review => review.some(clause => {
+        const match = clause.match(named);
+        if (!match) return false;
+        const next = clause.slice(match.index + match[0].length)
+          .split(/허리|밴딩|허벅지|엉덩이|골반|힙|어깨|가슴|기장|총장|소매/)[0];
+        return judgment.test(next.slice(0, 30));
+      })).length]).filter(([, count]) => count).sort((a,b) => b[1] - a[1]);
+      return { part, results, score: results.reduce((sum, result) => sum + result[1], 0) };
+    }).filter(item => item.score).sort((a,b) => b.score - a.score);
+    const material = signals.slice(5).map(([label, pattern]) => [label, rows.filter(row => pattern.test(row.text)).length])
+      .filter(([, count]) => count).sort((a,b) => b[1] - a[1]).slice(0, 2);
+    const opinions = values => values.map(([label,count]) => `‘${label}’ ${count}건`).join(', ');
+    const notes = fit.slice(0, 3).map(item => item.part + ' 관련 후기는 ' + opinions(item.results) +
+      (item.results.length > 1 ? '으로 의견이 나뉘었어.' : '이야.'));
+    if (material.length) notes.push(opinions(material) + '이 있었어.');
+    if (!fit.length && prioritizeFit) notes.push('이 표본에서는 부위별 착용감을 판단하기 어려워.');
+    return notes.join(' ') || '핏이나 소재에서 뚜렷한 의견을 확인하기 어려워.';
   }
 
   function overview(rows, size, profile, overall = rows) {
@@ -165,7 +195,7 @@
         Number.isSafeInteger(rows.sizeTotal) ? `${size} 구매 후기 전체 ${rows.sizeTotal.toLocaleString('ko-KR')}건` : ''
       ].filter(Boolean).join(' · '),
       ai: overall.ai ?? rows.ai,
-      overall: overall.length ? `분석 표본 ${overall.length}건. ${summarize(overall)}` : '읽을 수 있는 상품 후기가 없어.',
+      overall: overall.length ? `${overall.preview ? '공개 미리보기 후기' : '분석 표본'} ${overall.length}건. ${summarize(overall, false)}` : '읽을 수 있는 상품 후기가 없어.',
       selected: size ? matching.length ? `분석 표본 ${matching.length}건. ${summarize(matching)}` :
         '이 구매 사이즈를 확인한 후기 표본이 없어.' : '사이즈를 고르면 해당 후기를 비교해.', 
       general: general.length ? `${matching.length ? size + ' 구매 후기' : '상품 전체'} · 분석 표본 ${general.length}건. ` +

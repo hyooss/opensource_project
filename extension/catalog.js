@@ -169,7 +169,14 @@
   function cards() {
     if (!supported() || getId(location.href)) return [];
     const root = document;
-    const media = 'img,video,picture,canvas,[role="img"]';
+    const media = 'img,video,picture,canvas,[role="img"],[style*="background-image"]';
+    const productMedia = node => {
+      const bounds = node.getBoundingClientRect();
+      return [...node.querySelectorAll(media)].find(candidate => {
+        const rect = candidate.getBoundingClientRect();
+        return rect.width >= Math.max(28, bounds.width * .42) && rect.height >= 28;
+      });
+    };
     const selector = 'a[href*="/products/"],a[href*="/app/goods/"],a[href*="/goods/"]';
     const found = [...root.querySelectorAll(selector)]
       .filter(link => stores.reference(link.href)?.site === siteName() && (link.querySelector(media) || link.textContent.trim() || link.getAttribute('aria-label')))
@@ -183,11 +190,11 @@
         for (let ancestor = link.parentElement, depth = 0; ancestor && depth < 4; ancestor = ancestor.parentElement, depth++) {
           const links = [...ancestor.querySelectorAll(selector)];
           if (!links.length || links.some(other => getId(other.href) !== id)) break;
-          const visual = ancestor.querySelector(media);
+          const visual = productMedia(ancestor);
           const text = normalize(ancestor.textContent);
           const rect = ancestor.getBoundingClientRect();
           if (visual && text.length >= 5 && rect.width >= 28 && rect.height >= 28 &&
-              rect.width < innerWidth * .9 && rect.height < innerHeight * 1.4) {
+              rect.width <= innerWidth && rect.height < innerHeight * 1.6) {
             element = ancestor;
             break;
           }
@@ -306,6 +313,7 @@
     const visible = ref && ref.id === product.id && ref.site === product.site;
     const reader = globalThis.FitBuddyReviews;
     const rows = visible ? reader.read(document, ref.site) : [...(product.reviewRows ?? [])];
+    if (product.site === 'ably') rows.preview = true;
     rows.total = (visible ? reader.sourceTotal(document, ref.site) : undefined) ?? product.totalReviews;
     return rows;
   }
