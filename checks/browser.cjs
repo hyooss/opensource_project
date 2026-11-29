@@ -1,11 +1,14 @@
 const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
-const base = 'http://127.0.0.1:4173/demo/';
-const mode = process.argv.includes('--standalone') ? '' : '&mode=extension';
+const { pathToFileURL } = require('node:url');
+const file = process.env.FIT_DEMO_FILE;
+const base = file ? pathToFileURL(file).href : 'http://127.0.0.1:4173/demo/';
+const mode = file || process.argv.includes('--standalone') ? '' : '&mode=extension';
 
 async function run() {
-  const tabs = await fetch('http://127.0.0.1:9294/json/list').then(response => response.json());
-  const socket = new WebSocket(tabs.find(tab => tab.type === 'page').webSocketDebuggerUrl);
+  const port = process.env.FIT_CDP_PORT || 9294;
+  const tab = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' }).then(response => response.json());
+  const socket = new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise(resolve => socket.addEventListener('open', resolve, { once: true }));
   let id = 0;
   const pending = new Map();

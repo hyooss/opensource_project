@@ -1,7 +1,7 @@
 (() => {
   const sizePattern = /^(?:[2-6]?XS|S|M|L|[2-6]?XL|X{2,5}L|FREE|F|ONE(?: SIZE)?|\d{1,3}(?:\(\d+\))?|[SML]\/\d{2,3}|[가-힣]{1,3})$/i;
   const normalize = value => String(value ?? '').trim().replace(/\s+/g, ' ');
-  const isShoulder = value => /^(?:어깨(?:너비|넓이|단면|길이)?|shoulder(?:width)?)(?:\(?cm\)?)?$/i.test(value.replace(/[\s·]/g, ''));
+  const isShoulder = value => /^(?:\d+)?(?:어깨(?:너비|넓이|단면|길이)?|shoulder(?:width)?)(?:\(?cm\)?)?$/i.test(value.replace(/[\s·]/g, ''));
   const isSize = value => sizePattern.test(value) && !/^(?:사이즈|실측|어깨|총장|가슴|소매|단면|길이|너비)$/.test(value);
 
   function centimeters(value) {
@@ -34,6 +34,25 @@
     return sizes;
   }
 
+  function readMusinsaTable(table) {
+    // Musinsa pins size labels in a separate list beside the scrollable table.
+    const labels = table.parentElement?.previousElementSibling;
+    if (labels?.tagName !== 'UL' || !table.tHead || !table.tBodies.length) return new Map();
+    const sizes = [...labels.children].map(label => normalize(label.textContent));
+    if (sizes[0]?.toLowerCase() !== 'cm' || sizes[1] !== '내 사이즈') return new Map();
+    const shoulder = [...table.tHead.rows[0].cells].findIndex(cell => isShoulder(normalize(cell.textContent)));
+    if (shoulder < 0) return new Map();
+    const rows = [...table.tBodies].flatMap(body => [...body.rows]);
+    if (rows.length !== sizes.length - 1 || rows[0].cells.length === 0) return new Map();
+    const measurements = new Map();
+    for (const [index, row] of rows.slice(1).entries()) {
+      const size = sizes[index + 2];
+      const cm = centimeters(normalize(row.cells[shoulder]?.textContent));
+      if (isSize(size) && cm !== null) measurements.set(size.toUpperCase(), cm);
+    }
+    return measurements;
+  }
+
   function read() {
     const demo = document.body?.hasAttribute('data-fit-demo') &&
       (location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname));
@@ -48,7 +67,8 @@
         [...row.querySelectorAll('th, td, [role="cell"], [role="columnheader"], [role="rowheader"]')]
           .map(cell => normalize(cell.textContent))
       );
-      const parsed = parseRows(rows);
+      const split = live && table.tagName === 'TABLE' ? readMusinsaTable(table) : new Map();
+      const parsed = split.size ? split : parseRows(rows);
       if (parsed.size > sizes.size) sizes = parsed;
     }
     const selection = demo ? root.querySelector('[data-size]')?.value : siteSelection(sizes);
@@ -78,25 +98,25 @@
   }
 
   function imageMatch(product, bounds) {
-    const images = product.demo
-      ? [...document.querySelectorAll('[data-product-image]')]
-      : [...document.querySelectorAll('main img, article img, img[src*="musinsa"]')];
-    const urlKey = value => {
-      try { return new URL(value, location.href).pathname.split('/').pop().replace(/_\d+\./, '.'); }
-      catch { return ''; }
-    };
-    const target = product.imageUrl && urlKey(product.imageUrl);
-    const named = images.filter(image => target && urlKey(image.currentSrc || image.src) === target);
-    const candidates = product.demo ? images : named.length ? named : images.filter(image =>
-      product.title.length >= 4 && normalize(image.alt).includes(product.title)
-    );
+    const id = location.pathname.match(/\d+\/?$/)?.[0].replace('/', '');
+    const candidates = product.demo ? [...document.querySelectorAll('[data-product-image]')] :
+      [...document.images].filter(image => {
+        try {
+          const url = new URL(image.currentSrc || image.src, location.href);
+          return url.hostname === 'image.msscdn.net' &&
+            new RegExp('/(?:goods_img|prd_img)/[0-9]+/' + id + '/').test(url.pathname);
+        } catch { return false; }
+      });
     return candidates.some(image => {
       const rect = image.getBoundingClientRect();
       if (rect.width < 80 || rect.height < 80) return false;
       const width = Math.min(rect.right, bounds.right) - Math.max(rect.left, bounds.left);
       const height = Math.min(rect.bottom, bounds.bottom) - Math.max(rect.top, bounds.top);
-      return width > 0 && height > 0 &&
-        width * height >= Math.min(rect.width * rect.height, bounds.width * bounds.height) * 0.25;
+      if (width <= 0 || height <= 0 ||
+          width * height < Math.min(rect.width * rect.height, bounds.width * bounds.height) * 0.25) return false;
+      const x = Math.max(rect.left, bounds.left) + width / 2;
+      const y = Math.max(rect.top, bounds.top) + height / 2;
+      return document.elementsFromPoint(x, y).includes(image);
     });
   }
 
