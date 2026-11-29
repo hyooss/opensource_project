@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 require('../extension/fit.js');
+require('../extension/stores.js');
+require('../extension/reviews.js');
 require('../extension/catalog.js');
 
 const { compare, recommend } = globalThis.FitBuddyFit;
@@ -27,3 +29,24 @@ assert.equal(recommend(product, '65', profile).matches, true);
 assert.equal(recommend(product, '67', profile).alternative.size, '65');
 assert.equal(product.sizes.get('67').inseam, undefined);
 console.log(`핏 검증 CSV ${cases.length}행 및 63·65·67 추천 통과`);
+
+const stores = globalThis.FitBuddyStores;
+const reviews = globalThis.FitBuddyReviews;
+assert.equal(stores.reference('https://zigzag.kr/catalog/products/167190843', 'https://zigzag.kr').site, 'zigzag');
+assert.equal(stores.reference('https://mobile.a-bly.com/goods/77594221', 'https://mobile.a-bly.com').site, 'ably');
+assert.equal(stores.reference('https://example.com/goods/77594221', 'https://mobile.a-bly.com'), null);
+const ably = stores.sellerRows('허리단면 / 엉덩이단면 / 허벅지단면 / 총길이(숏-기본-롱) / 밑위 / 밑단 (cm)\nS : 31.5 / 41.5 / 24.5 / 95.5-100.5-105.5 / 22 / 29');
+assert.deepEqual(ably.map(([name]) => name), ['S · 숏', 'S · 기본', 'S · 롱']);
+assert.equal(globalThis.FitBuddyCatalog.packaging(ably).sizes.get('S · 롱').bottomLength.cm, 105.5);
+const zigzag = stores.sellerRows('허리단면 / 힙단면 / 허벅지단면 / 밑단단면 / 밑위길이 / 총장\n(FREE)34~ / 64 / 43 / 23 / 39 / 90');
+assert.equal(globalThis.FitBuddyCatalog.packaging(zigzag).sizes.get('FREE').waist, undefined);
+const sample = [
+  { option: 'S', height: 158, weight: 51, text: '기장이 길어서 수선했어요' },
+  { option: 'M', height: 160, weight: 49, text: '허리가 편해요' },
+  { option: 'M', height: 175, weight: 65, text: '따뜻해요' }
+];
+assert.match(reviews.overview(sample,'S',{height:160,weight:50}).similar,/S · 1건.*기장이 길다/);
+assert.match(reviews.overview(sample,'M',{height:160,weight:50}).general,/M · 2건/);
+assert.match(reviews.overview(sample,'L',{height:160,weight:50}).general,/상품 전체 표본 · 3건/);
+assert.equal(reviews.sizeMatches('롱 / S', 'S · 숏'), false);
+console.log('쇼핑몰별 치수 형식 및 사이즈별 후기 요약 검증 통과');

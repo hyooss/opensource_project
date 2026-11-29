@@ -58,8 +58,8 @@ async function run() {
       await until(() => evaluate(`${shadow('form')}?.elements.height.value === ''`));
     }
     await evaluate(`${shadow('.settings')}.click()`);
-    const canvas = shadow('.body-choice canvas');
-    await until(() => evaluate(`${canvas}.getContext('2d').getImageData(0,0,140,160).data.some((v,i)=>i%4===3&&v>0)`));
+    const canvas = shadow('.body-preview');
+    await until(() => evaluate(`${canvas}.getContext('2d').getImageData(0,0,220,310).data.some((v,i)=>i%4===3&&v>0)`));
     const initial = await evaluate(`${canvas}.toDataURL()`);
     await evaluate(`(() => {
       const form = ${shadow('form')};
@@ -73,7 +73,6 @@ async function run() {
     await until(async () => (await evaluate(`${canvas}.toDataURL()`)) !== adjusted);
     await evaluate(`(() => {
       const form = ${shadow('form')};
-      form.elements.body.value = 'shoulder';
       form.elements.reference.value = '47';
       form.elements.fit.value = 'relaxed';
       form.elements.style.value = 'wavy';
@@ -93,12 +92,12 @@ async function run() {
     await drag(2, 720, 70, 780);
     assert.match(await message(), /상품 사진 한 장을 네모로/);
     await open('roomy');
-    await until(async () => /이거 입고 싶어!.*어깨는 조건에 맞아/.test(await message()));
+    await until(async () => /이거 입고 싶어! M 사이즈가 원하는 핏에 가까워/.test(await message()));
     assert.equal(await evaluate(`${shadow('.floating-avatar')}.dataset.hair`), 'wavy');
     assert.equal(await evaluate(`${shadow('.floating-avatar')}.hasAttribute('data-glasses')`), true);
     assert.deepEqual(await evaluate(`(() => { const form = ${shadow('form')};
-      return [form.elements.height.valueAsNumber, form.elements.weight.valueAsNumber, form.elements.body.value];
-    })()`), [181, 83, 'shoulder']);
+      return [form.elements.height.valueAsNumber, form.elements.weight.valueAsNumber];
+    })()`), [181, 83]);
     await evaluate(`document.querySelector('[data-size]').value = '';
       document.querySelector('[data-size]').dispatchEvent(new Event('change', { bubbles: true }));`);
     assert.equal(await message(), '');
@@ -106,7 +105,7 @@ async function run() {
     await drag(x + 160, y + 170, x, y);
     assert.match(await message(), /어떤 사이즈/);
     await evaluate(`${shadow('.sizes button:last-child')}.click()`);
-    assert.match(await message(), /L 사이즈.*여유가 클 수 있어/);
+    assert.match(await message(), /L 사이즈.*넉넉/);
     await open('missing');
     assert.equal(await message(), '');
     await pick();
@@ -138,7 +137,7 @@ async function run() {
     assert.match(await message(), /이거 입고 싶어! 65 사이즈/);
     assert.match(await evaluate(`${shadow('.evidence')}.textContent`), /39 × 2 = 78/);
     await evaluate(`${shadow('.sizes button:nth-child(3)')}.click()`);
-    assert.match(await message(), /67 사이즈.*여유가 클 수 있어.*65 사이즈/);
+    assert.match(await message(), /65 사이즈가 원하는 핏.*67 사이즈.*넉넉/);
     if (process.argv.includes('--live')) {
       const result = await call('Page.navigate', { url: 'https://www.musinsa.com/products/3138641' });
       console.log('Live navigation:', result.errorText || 'navigated');

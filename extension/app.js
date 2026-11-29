@@ -163,6 +163,7 @@
   const mark = first('.card-mark');
   const reviews = globalThis.FitBuddyReviews;
   let reviewKey = '';
+  let activeReviews = null;
   const reviewPanel = first('.review-panel');
 
   async function load() {
@@ -211,14 +212,26 @@
   }
 
   function updateReviews() {
-    const size = manualSize || current?.selected;
-    if (!size || speech.hidden || current?.demo) {
+    const size = manualSize || current?.selected || '';
+    if (!current || speech.hidden || current.demo || (selectedCard && !productData)) {
       reviewPanel.hidden = true;
       reviewKey = '';
       return;
     }
-    const rows = catalog.visibleReviews(current);
-    const result = reviews.overview(rows, size, profile);
+    const product = current;
+    if (product.site === 'musinsa' && activeReviews?.id !== product.id) {
+      const state = { id: product.id, rows: null };
+      activeReviews = state;
+      reviews.fetchMusinsa(product).then(rows => {
+        if (activeReviews !== state) return;
+        state.rows = rows;
+        updateReviews();
+      });
+    }
+    const remote = product.site === 'musinsa' && activeReviews?.id === product.id ? activeReviews.rows : [];
+    const rows = remote?.length ? remote : catalog.visibleReviews(product);
+    const result = remote === null && !rows.length ? { similar: '공개 후기를 불러오는 중이야.', general: '공개 후기를 불러오는 중이야.' } :
+      reviews.overview(rows, size, profile);
     const key = JSON.stringify([current.id, size, result]);
     if (key === reviewKey) return;
     reviewKey = key;
@@ -298,6 +311,7 @@
       lastSiteSize = '';
       automaticSeen = new Set();
       detailRequested = '';
+      activeReviews = null;
       fetchSequence++;
       revision++;
       signature = '';
@@ -494,6 +508,6 @@
   window.addEventListener('resize', positionMark);
   setInterval(refresh, 650);
   setInterval(scanVisibleCard, 2600);
-  setInterval(updateReviews, 2200);
+  setInterval(() => { if (!speech.hidden) updateReviews(); }, 2200);
   load();
 })();

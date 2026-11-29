@@ -45,6 +45,33 @@
     return [];
   }
 
+  const requests = new Map();
+  function fetchMusinsa(product) {
+    if (product.site !== 'musinsa' || !/^\d{1,10}$/.test(product.id)) return Promise.resolve([]);
+    if (requests.has(product.id)) return requests.get(product.id);
+    const params = new URLSearchParams({ page: '0', pageSize: '20', goodsNo: product.id,
+      sort: 'up_cnt_desc', selectedSimilarNo: product.id, myFilter: 'false', hasPhoto: 'false',
+      isExperience: 'false' });
+    const request = fetch('https://goods.musinsa.com/api2/review/v1/view/list?' + params, {
+      credentials: 'omit', signal: AbortSignal.timeout(4500)
+    }).then(async response => {
+      if (!response.ok) return [];
+      const { data } = await response.json();
+      if (!Array.isArray(data?.list)) return [];
+      return data.list.slice(0, 20).map(row => {
+        const content = typeof row.content === 'string' ? row.content : '';
+        const option = typeof row.goodsOption === 'string' ? row.goodsOption : '';
+        const person = row.userProfileInfo;
+        const publicBody = person?.userHeight && person?.userWeight
+          ? `${person.userHeight}cm ${person.userWeight}kg` : '';
+        return record(content, option, publicBody);
+      }).filter(Boolean);
+    }).catch(() => []);
+    requests.set(product.id, request);
+    if (requests.size > 30) requests.delete(requests.keys().next().value);
+    return request;
+  }
+
   function sizeMatches(option, size) {
     if (!option || !size) return false;
     const [base, variant] = size.toUpperCase().split(' · ');
@@ -57,7 +84,7 @@
     const ranked = signals.map(([label, pattern]) => [label, rows.filter(row => pattern.test(row.text)).length])
       .filter(([, count]) => count > 0).sort((a,b) => b[1] - a[1]).slice(0, 2);
     if (!ranked.length) return '핏이나 소재에서 요약할 만한 공통 의견을 확인하기 어려워.';
-    return ranked.map(([label, count]) => label + ' ' + count + '건').join(', ') + '이 있어.';
+    return ranked.map(([label, count]) => label + ' ' + count + '건').join(' · ') + '.';
   }
 
   function overview(rows, size, profile) {
@@ -68,11 +95,14 @@
     const general = matching.length ? matching : rows;
     return {
       similar: similar.length ? `${size} · ${similar.length}건. ${summarize(similar)}` :
-        comparable ? `${size} 구매 후기에서 비슷한 키·몸무게를 확인한 사례가 없어.` : '키와 몸무게를 저장하면 비교할 수 있어.',
+        !size ? '사이즈를 고르면 해당 구매 후기를 비교해.' :
+        !comparable ? '키와 몸무게를 저장하면 비교할 수 있어.' :
+        !matching.length ? '구매 사이즈가 확인되는 후기가 없어.' :
+        `${size} 구매 후기에서 비슷한 키·몸무게를 확인한 사례가 없어.`,
       general: general.length ? `${matching.length ? size : '상품 전체 표본'} · ${general.length}건. ${summarize(general)}` :
         '현재 화면에서 읽을 수 있는 후기가 없어.'
     };
   }
 
-  globalThis.FitBuddyReviews = { read, overview, sizeMatches };
+  globalThis.FitBuddyReviews = { read, overview, sizeMatches, fetchMusinsa };
 })();

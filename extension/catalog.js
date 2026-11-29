@@ -158,8 +158,12 @@
           const url = new URL(image.currentSrc || image.src, location.href);
           if (product.site === 'musinsa') return url.hostname === 'image.msscdn.net' &&
             new RegExp('/(?:goods_img|prd_img)/[0-9]+/' + product.id + '/').test(url.pathname);
-          const rect = image.getBoundingClientRect();
-          return rect.width >= 130 && rect.height >= 130 && !stores.reference(image.closest('a[href]')?.href);
+          if (stores.reference(image.closest('a[href]')?.href)) return false;
+          const og = document.querySelector('meta[property="og:image"]')?.content;
+          if (og && url.pathname === new URL(og, location.href).pathname) return true;
+          if (product.site === 'ably' && url.pathname.includes('/pr:GOODS_DETAIL/')) return true;
+          return product.site === 'zigzag' && image.alt.length >= 8 &&
+            normalize(product.title).includes(normalize(image.alt));
         } catch { return false; }
       });
     return images.some(image => image.getBoundingClientRect().width >= 80 && overlap(image, bounds) >= .25);
