@@ -1,16 +1,10 @@
 (() => {
-  const shapes = {
-    balanced: { label: '균형 잡힌 비율', shoulder: 1, waist: 1, hips: 1, depth: 1 },
-    shoulder: { label: '어깨가 넓은 편', shoulder: 1.15, waist: 0.88, hips: 0.91, depth: 1 },
-    hip: { label: '골반이 넓은 편', shoulder: 0.92, waist: 0.9, hips: 1.15, depth: 1 },
-    waist: { label: '허리 볼륨이 있는 편', shoulder: 0.98, waist: 1.18, hips: 1, depth: 1.17 }
-  };
   const palette = {
     skin: { light: '#f5c1a2', tan: '#c98e6d', deep: '#8e573f' },
     hair: { dark: '#382938', brown: '#654336', amber: '#ad672f' },
     outfit: { lilac: '#9977d1', mint: '#538f85', navy: '#4c5e91' }
   };
-  const defaults = { height: 170, weight: 65, body: 'balanced', skin: 'light',
+  const defaults = { height: 170, weight: 65, skin: 'light',
     hair: 'dark', style: 'short', outfit: 'lilac', face: 'round', glasses: false };
   const validMetrics = (height, weight) => Number.isFinite(height) && height >= 100 && height <= 230 &&
     Number.isFinite(weight) && weight >= 25 && weight <= 250;
@@ -31,24 +25,23 @@
     '액세서리': { glasses: [[false,'안경 없음'],[true,'안경 쓰기']] }
   };
 
-  function model(height, weight, shapeId, values = {}) {
-    const shape = shapes[shapeId] ?? shapes.balanced;
+  function model(height, weight, values = {}) {
     const h = height / 170;
     const width = Math.sqrt(weight / (65 * h));
     const factor = key => Number.isFinite(values[key]) ? clamp(values[key] / measures[key][3], .65, 1.65) : 1;
-    const shoulder = shape.shoulder * factor('shoulder');
-    const hips = shape.hips * factor('hip');
+    const shoulder = factor('shoulder');
+    const hips = factor('hip');
     const legs = factor('inseam');
     const arm = factor('arm');
     const parts = [];
     const part = (x, y, rx, ry, rz, color, tilt = 0, z = 0) => {
       parts.push({ x: x * width, y: y * h, z: z * width, rx: rx * width,
-        ry: ry * h, rz: rz * width * shape.depth, color, tilt });
+        ry: ry * h, rz: rz * width, color, tilt });
     };
     part(0, 0.86, .101, .126, .100, 'skin');
     part(0, .726, .053, .061, .052, 'skin');
     part(0, .615, .181 * shoulder * Math.sqrt(factor('chest')), .116, .096 * factor('chest'), 'shirt');
-    part(0, .475, .143 * shape.waist * factor('waist'), .145, .090 * factor('waist'), 'shirt');
+    part(0, .475, .143 * factor('waist'), .145, .090 * factor('waist'), 'shirt');
     part(0, .329, .155 * hips, .096, .091 * factor('hip'), 'pants');
     for (const side of [-1, 1]) {
       part(side * .172 * shoulder, .595, .056, .106 * arm, .057, 'shirt', side * .18);
@@ -61,7 +54,7 @@
     return parts;
   }
 
-  function render(canvas, height, weight, shape, angle, colors, values, activeMeasure) {
+  function render(canvas, height, weight, angle, colors, values, activeMeasure) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const { width, height: pixels } = canvas;
@@ -73,7 +66,7 @@
     const faces = [];
     const activeZones = { shoulder: [.54,.76], chest: [.54,.69], waist: [.41,.54],
       hip: [.27,.40], thigh: [.13,.31], arm: [.31,.60], inseam: [.00,.28] };
-    for (const part of model(height, weight, shape, values)) {
+    for (const part of model(height, weight, values)) {
       const ct = Math.cos(part.tilt), st = Math.sin(part.tilt);
       function point(lat, lon) {
         const x = Math.sin(lat) * Math.cos(lon), y = Math.cos(lat), z = Math.sin(lat) * Math.sin(lon);
@@ -131,11 +124,13 @@
 
   function bind(form) {
     const get = name => form.elements.namedItem(name);
-    const group = form.querySelector('.body-models');
     const previewCanvas = form.querySelector('.body-preview');
     const caption = form.querySelector('.body-caption');
     const measurements = form.querySelector('.body-measures');
-    const garment = form.querySelector('.garment-measures');
+    const garment = {
+      top: form.querySelector('.garment-top'),
+      bottom: form.querySelector('.garment-bottom')
+    };
     let activeMeasure = '';
     for (const [key, [label, min, max, sample]] of Object.entries(measures)) {
       const row = document.createElement('div');
@@ -162,7 +157,8 @@
       const input = document.createElement('input');
       Object.assign(input, { type: 'number', min: 1, max: 250, step: .1, name: 'garment-' + key });
       wrapper.append(input);
-      garment.append(wrapper);
+      const category = globalThis.FitBuddyFit.categoryFields.top.includes(key) ? 'top' : 'bottom';
+      garment[category].append(wrapper);
     }
 
     const tabs = form.querySelector('.avatar-tabs');
@@ -206,23 +202,6 @@
     let rotation = .32;
     let drag = null;
     let frame = 0;
-    for (const [id, shape] of Object.entries(shapes)) {
-      const label = document.createElement('label');
-      label.className = 'body-choice';
-      const radio = document.createElement('input');
-      radio.type = 'radio';
-      radio.name = 'body';
-      radio.value = id;
-      radio.required = true;
-      const canvas = document.createElement('canvas');
-      canvas.width = 140;
-      canvas.height = 160;
-      canvas.setAttribute('aria-hidden', 'true');
-      const name = document.createElement('span');
-      name.textContent = shape.label;
-      label.append(radio, canvas, name);
-      group.append(label);
-    }
     function paint() {
       frame = 0;
       const height = get('height').valueAsNumber, weight = get('weight').valueAsNumber;
@@ -235,13 +214,7 @@
       const colors = { skin: palette.skin[profile.skin], shirt: palette.outfit[profile.outfit],
         pants: '#57536f', shoe: '#3b374c' };
       render(previewCanvas, valid ? height : 170, valid ? weight : 65,
-        profile.body || 'balanced', rotation, colors, profile.measures, activeMeasure);
-      for (const label of group.children) {
-        const input = label.querySelector('input');
-        label.classList.toggle('selected', input.checked);
-        render(label.querySelector('canvas'), valid ? height : 170, valid ? weight : 65,
-          input.value, rotation, colors, profile.measures, activeMeasure);
-      }
+        rotation, colors, profile.measures, activeMeasure);
     }
     function refresh() {
       if (!frame) frame = requestAnimationFrame(paint);
@@ -252,7 +225,7 @@
     }
     function values() {
       return { height: get('height').valueAsNumber, weight: get('weight').valueAsNumber,
-        body: get('body').value, skin: get('skin').value, hair: get('hair').value,
+        skin: get('skin').value, hair: get('hair').value,
         style: get('style').value, outfit: get('outfit').value, face: get('face').value, glasses: get('glasses').checked,
         measures: numbers(Object.keys(measures), 'body-'),
         garment: numbers(Object.keys(globalThis.FitBuddyFit.fields), 'garment-') };

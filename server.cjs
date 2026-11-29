@@ -8,7 +8,7 @@ const files = new Map([
   ['/demo/style.css', ['demo/style.css', 'text/css']],
   ['/demo/product.js', ['demo/product.js', 'text/javascript']],
   ['/demo/boot.js', ['demo/boot.js', 'text/javascript']],
-  ...['fit.js', 'catalog.js', 'body.js', 'app.js'].map(file =>
+  ...['fit.js', 'stores.js', 'reviews.js', 'catalog.js', 'body.js', 'app.js'].map(file =>
     ['/extension/' + file, ['extension/' + file, 'text/javascript']])
 ]);
 const { fits } = globalThis.FitBuddyFit;
@@ -21,11 +21,11 @@ async function dialogue(request) {
     if (body.length > 4096) return {};
   }
   const { size, fit, summary } = JSON.parse(body);
-  if (typeof size !== 'string' || !/^[A-Z0-9가-힣() /-]{1,32}$/i.test(size) ||
+  if (typeof size !== 'string' || !/^[A-Z0-9가-힣() /·-]{1,32}$/i.test(size) ||
       !Object.hasOwn(fits, fit) || typeof summary !== 'string' || summary.length > 360 ||
       !summary.includes(size + ' 사이즈')) return {};
   const matches = summary.startsWith('이거 입고 싶어!');
-  const alternative = summary.match(/([^ .]+) 사이즈가 원하는 핏에 더 가까워\.$/)?.[1];
+  const alternative = !matches && summary.split(' 사이즈가 원하는 핏에 더 가까워 보여.')[0];
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
   const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' +
     encodeURIComponent(model) + ':generateContent', {
@@ -43,7 +43,7 @@ async function dialogue(request) {
   if (!text || text.length > 320 || !text.includes(size) ||
       matches !== text.startsWith('이거 입고 싶어!') ||
       (!matches && text.includes('이거 입고 싶어')) ||
-      (alternative && !text.includes(alternative))) return {};
+      (alternative && alternative !== summary && !text.includes(alternative))) return {};
   return { text };
 }
 

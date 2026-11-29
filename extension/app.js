@@ -6,7 +6,7 @@
   const storage = runtime?.id && chrome.storage?.local;
   // The extension owns the overlay when it is installed on the demo page.
   if (!runtime?.id && !document.body.hasAttribute('data-standalone')) return;
-  if (!catalog.read() && !catalog.isMusinsa()) return;
+  if (!catalog.read() && !catalog.supported()) return;
 
   if (document.querySelector('fit-buddy')) return;
   const host = document.createElement('fit-buddy');
@@ -40,14 +40,9 @@
       [data-glasses] .portrait-glasses{display:block!important}
       form{max-height:min(72vh,730px);overflow:auto;overscroll-behavior:contain}
       form label{display:grid;gap:3px;margin:6px 0} input,select{width:100%;padding:6px;border:1px solid #c9c5d4;border-radius:8px;background:white;color:#202634}
-      .profile-grid,.body-models{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+      .profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
       fieldset{padding:8px 0;margin:8px 0 0;border:0;border-top:1px solid #e5dfed;min-width:0}
       legend{font-weight:650;padding:0 5px 0 0}
-      .body-choice{position:relative;text-align:center;justify-items:center;align-content:start;background:#f8f5fc;border:1px solid #e9e1f2;border-radius:12px;padding:4px;cursor:pointer;font-size:12px}
-      .body-choice.selected{background:#efe6ff;border-color:#845bc7}
-      .body-choice:focus-within{outline:2px solid #845bc7}
-      .body-choice input{position:absolute;top:3px;left:3px;width:auto;accent-color:#633cbb}
-      .body-choice canvas{max-width:100%;height:100px;object-fit:contain;cursor:grab;touch-action:pan-y}
       .rotate{font-size:12px;padding:3px 7px}
       .body-caption{min-height:1.2em;color:#514466}
       .avatar-tools{display:flex;align-items:center;justify-content:space-between}
@@ -55,10 +50,11 @@
       .avatar-preview{animation:none}
       [data-face=soft] .portrait-face{inset-inline:13px}
       [data-face=square] .portrait-face{border-radius:27%;inset-inline:11px}
-      .body-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
-      .body-edit .body-models{grid-template-columns:1fr 1fr;gap:4px}
-      .body-models .body-choice{line-height:1.3}.body-models canvas{height:83px}
-      .body-measures{max-height:240px;overflow:auto;padding:0 3px}
+      .body-edit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;height:270px}
+      .body-model,.body-measures{height:100%;min-width:0;min-height:0}
+      .body-model{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:6px}
+      .body-measures{overflow-y:auto;overflow-x:hidden;padding:0 5px 0 1px;scrollbar-gutter:stable}
+      form input,form select{min-width:0;max-width:100%}
       .measure-pair{margin-bottom:4px}.measure-pair label{font-size:12px;margin:0}
       .measure-pair input[type=range]{padding:0;height:12px;accent-color:#633cbb}
       .avatar-stage{height:112px;display:grid;place-items:center;border-radius:16px;background:radial-gradient(#fff,#eee3ff)}
@@ -68,21 +64,24 @@
       .avatar-option{display:grid;justify-items:center;gap:4px;font-size:11px;padding:4px}
       .avatar-tabs button{font-size:12px;padding:5px 2px}
       .avatar-tabs button[aria-pressed=true],.avatar-option[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
-      details summary{cursor:pointer;font-size:13px;margin:8px 0}
+      h4{margin:9px 0 1px;font-size:13px}
       .evidence[hidden]{display:none}
+      .review-panel{border-top:1px solid #dcd2ec;margin-top:9px;padding-top:7px;font-size:12px;color:#453755}
+      .review-panel p{margin:3px 0}.review-panel strong{display:block}
+      .product-link{display:inline-block;margin-top:7px;font-size:13px;color:#5733a1}
       .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px}.sizes:empty{display:none}
       .sizes button[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
       .hint{display:block;color:#514466;font-size:12px;margin-top:5px}
       .card-mark{position:fixed;pointer-events:none;border:3px solid #845bc7;border-radius:8px;box-shadow:0 0 0 4px #e6d7ffa0}
       .product-title:empty{display:none}.clear-card{float:right;padding:2px 6px;font-size:11px;margin:0 0 3px 5px}
-      .body-preview{width:100%;height:148px;object-fit:contain;background:#f8f5fc;border-radius:12px}
+      .body-preview{width:100%;height:100%;cursor:grab;touch-action:pan-y;object-fit:contain;background:#f8f5fc;border-radius:12px}
       .product-title{display:block;font-weight:750;margin-bottom:5px}.evidence{margin:7px 0 0;padding-left:17px;font-size:12px;color:#514466}
       .overlay{position:fixed;inset:0;background:#24184944;cursor:crosshair;touch-action:none}
       .selection{position:absolute;border:2px solid #ac82ff;background:#a282ff33;pointer-events:none}
       .instruction{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:#25203c;color:white;padding:9px 15px;border-radius:99px;pointer-events:none}
     </style>
     <section class="widget" aria-label="핏버디" hidden>
-      <div class="speech" role="status" hidden><button type="button" class="clear-card" hidden>선택 해제</button><strong class="product-title"></strong><span class="message"></span><ul class="evidence"></ul><small class="hint source"></small></div>
+      <div class="speech" role="status" hidden><button type="button" class="clear-card" hidden>선택 해제</button><strong class="product-title"></strong><span class="message"></span><ul class="evidence"></ul><small class="hint source"></small><div class="review-panel" hidden></div><a class="product-link" target="_blank" rel="noopener" hidden>상품 상세에서 확인</a></div>
       <div class="sizes" aria-label="핏을 확인할 사이즈"></div>
       <form class="card" hidden>
         <strong>내 체형과 캐릭터</strong>
@@ -91,9 +90,12 @@
           <label>몸무게 (kg)<input name="weight" type="number" min="25" max="250" step="0.1" placeholder="65" required></label>
         </div>
         <fieldset>
-          <legend>나와 닮은 3D 체형</legend>
-          <div class="body-edit"><div><canvas class="body-preview" width="180" height="200" aria-label="선택한 전체 체형"></canvas><div class="body-models"></div></div><div class="body-measures"></div></div>
-          <button type="button" class="rotate">45° 돌려 보기</button>
+          <legend>내 몸 치수</legend>
+          <div class="body-edit">
+            <div class="body-model"><canvas class="body-preview" width="220" height="310" aria-label="회전 가능한 전체 체형"></canvas>
+            <button type="button" class="rotate">45° 돌려 보기</button></div>
+            <div class="body-measures" aria-label="부위별 신체 치수"></div>
+          </div>
           <small class="hint body-caption"></small>
           <small class="hint">키와 몸무게로 비율을 바꾼 예시 모델이야. 실제 신체 치수는 직접 확인해줘.</small>
         </fieldset>
@@ -112,11 +114,15 @@
           </div>
         </fieldset>
         <fieldset>
-          <legend>상품 핏 비교</legend>
-          <label>편하게 입는 상의 어깨너비 (cm)<input name="reference" type="number" min="20" max="100" step="0.1" placeholder="예: 47"></label>
+          <legend>이미 잘 맞는 옷의 치수</legend>
           <label>선호 핏<select name="fit"><option value="neat">기본핏</option><option value="relaxed">여유핏</option><option value="oversized">오버핏</option></select></label>
-          <details><summary>잘 맞는 상의·바지 실측 추가</summary><div class="garment-measures profile-grid"></div></details>
-          <small class="hint">신체 둘레와 옷의 단면을 구분해 비교해. 기준 옷 치수가 있으면 그 치수를 우선 사용해.</small>
+          <small class="hint">옷을 평평하게 놓고 잰 값이야. 아는 치수만 적으면 돼.</small>
+          <h4>잘 맞는 상의</h4>
+          <div class="garment-top profile-grid">
+            <label>상의 어깨너비 (cm)<input name="reference" type="number" min="20" max="100" step="0.1" placeholder="예: 47"></label>
+          </div>
+          <h4>잘 맞는 바지</h4>
+          <div class="garment-bottom profile-grid"></div>
         </fieldset>
         <button type="submit" class="primary">프로필 저장</button>
       </form>
@@ -155,6 +161,9 @@
   let automaticSeen = new Set();
   let detailRequested = '';
   const mark = first('.card-mark');
+  const reviews = globalThis.FitBuddyReviews;
+  let reviewKey = '';
+  const reviewPanel = first('.review-panel');
 
   async function load() {
     try {
@@ -194,7 +203,34 @@
     }));
     evidence.hidden = !lines.length;
     speech.hidden = !message;
+    const link = first('.product-link');
+    link.hidden = !selectedCard?.url || !message || message.includes('확인하고 있어');
+    if (selectedCard?.url) link.href = selectedCard.url;
+    updateReviews();
     positionMark();
+  }
+
+  function updateReviews() {
+    const size = manualSize || current?.selected;
+    if (!size || speech.hidden || current?.demo) {
+      reviewPanel.hidden = true;
+      reviewKey = '';
+      return;
+    }
+    const rows = catalog.visibleReviews(current);
+    const result = reviews.overview(rows, size, profile);
+    const key = JSON.stringify([current.id, size, result]);
+    if (key === reviewKey) return;
+    reviewKey = key;
+    reviewPanel.replaceChildren();
+    for (const [heading, detail] of [['나와 비슷한 체형의 후기', result.similar], ['전체 후기 요약', result.general]]) {
+      const line = document.createElement('p');
+      const title = document.createElement('strong');
+      title.textContent = heading;
+      line.append(title, detail);
+      reviewPanel.append(line);
+    }
+    reviewPanel.hidden = false;
   }
 
   async function answer(explicit) {
@@ -205,7 +241,7 @@
     }
     const size = manualSize || current.selected;
     if (!current.sizes.size) {
-      if (explicit) show('이 상품의 실측을 확인할 수 없어.');
+      if (explicit) show(selectedCard ? '이 목록에서 상품 실측을 불러오지 못했어. 상품 페이지에서 확인해줘.' : '이 상품의 실측을 확인할 수 없어.');
       return;
     }
     if (!size) {
@@ -218,7 +254,7 @@
       return;
     }
     if (!explicit && (!result.matches || result.missing.length)) return;
-    const source = current.demo ? '예시 데이터' : '무신사 상품 실측';
+    const source = current.demo ? '예시 데이터' : catalog.label(current.site) + ' 상품 실측';
     const fallback = fit.fitSummary(size, result);
     show(fallback, source, result);
     if (location.protocol === 'file:') return;
@@ -276,16 +312,16 @@
     if (detail && !detail.demo && !detail.sizes.size && detailRequested !== detail.id) {
       detailRequested = detail.id;
       const requestedPage = lastPath;
-      catalog.lookup(detail.id).then(data => {
+      catalog.lookup(detail).then(data => {
         if (lastPath !== requestedPage || !data?.sizes.size) return;
         productData = data;
         refresh();
       });
     }
     current = selectedCard
-      ? { id: selectedCard.id, selected: '', ...productData, sizes: productData?.sizes ?? new Map() }
+      ? { ...selectedCard, selected: '', ...productData, sizes: productData?.sizes ?? new Map() }
       : detail && { ...detail, ...(detail.sizes.size ? null : productData) };
-    widget.hidden = !current && !catalog.isMusinsa();
+    widget.hidden = !current && !catalog.supported();
     positionMark();
     const active = manualSize || siteSize;
     const labels = [...(current?.sizes.keys() ?? [])];
@@ -323,7 +359,7 @@
     inspected = true;
     refresh();
     show('실측을 확인하고 있어…');
-    const result = await catalog.lookup(card.id);
+    const result = await catalog.lookup(card);
     if (sequence !== fetchSequence || card.id !== selectedCard?.id) return;
     productData = result ?? { sizes: new Map() };
     manualSize = productData.sizes.keys().next().value ?? '';
@@ -342,7 +378,7 @@
     automaticSeen.add(card.id);
     automaticBusy = true;
     try {
-      const data = await catalog.lookup(card.id);
+      const data = await catalog.lookup(card);
       if (!data || sequence !== fetchSequence || selectedCard || current || !overlay.hidden || !form.hidden ||
           !catalog.cards().some(candidate => candidate.id === card.id)) return;
       const matching = [...data.sizes].find(([, row]) => {
@@ -458,5 +494,6 @@
   window.addEventListener('resize', positionMark);
   setInterval(refresh, 650);
   setInterval(scanVisibleCard, 2600);
+  setInterval(updateReviews, 2200);
   load();
 })();

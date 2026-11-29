@@ -69,16 +69,26 @@
   }
 
   function fitSummary(size, result) {
-    const parts = result.facts.map(({ label, offset, key }) => {
-      const subject = label + ((label.charCodeAt(label.length - 1) - 0xac00) % 28 ? '은' : '는');
-      if (!offset) return subject + ' 조건에 맞아';
-      const length = fields[key][1] === 'length';
-      return subject + (length ? (offset < 0 ? ' 짧을 수 있어' : ' 길 수 있어') :
-        (offset < 0 ? ' 타이트할 수 있어' : ' 여유가 클 수 있어'));
-    });
     const alt = result.alternative;
-    return `${result.matches ? '이거 입고 싶어! ' : ''}${size} 사이즈 · ${parts.join(', ')}.` +
-      (alt ? ` ${alt.size} 사이즈가 원하는 핏에 더 가까워.` : '');
+    const opening = result.matches ? `이거 입고 싶어! ${size} 사이즈가 원하는 핏에 가까워 보여.`
+      : alt ? `${alt.size} 사이즈가 원하는 핏에 더 가까워 보여.`
+        : `${size} 사이즈는 네가 원하는 핏과 조금 다를 수 있어.`;
+    const outside = result.facts.filter(fact => fact.offset)
+      .sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset)).slice(0, 2);
+    if (!outside.length) return opening;
+    const groups = new Map();
+    for (const fact of outside) {
+      const length = fields[fact.key][1] === 'length';
+      const description = length ? (fact.offset < 0 ? '조금 짧을 수 있어' : '조금 길 수 있어')
+        : fact.offset < 0 ? '조금 타이트할 수 있어' : '원하는 것보다 넉넉할 수 있어';
+      if (!groups.has(description)) groups.set(description, []);
+      groups.get(description).push(fact.label);
+    }
+    const reason = [...groups].map(([description, labels]) =>
+      `${labels.join('랑 ')} 쪽이 ${description}`).join('. ');
+    const goodLength = result.facts.find(fact => !fact.offset && fields[fact.key][1] === 'length');
+    return `${opening} ${size} 사이즈는 ${reason}.` +
+      (goodLength ? ` ${goodLength.label} 길이는 괜찮아 보여.` : '');
   }
 
   globalThis.FitBuddyFit = { evaluate, dialogue, fits, ranges, fields, categoryFields, compare, recommend, fitSummary };
