@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>핏버디 · 예시 상품 시연</title>
+<link rel="stylesheet" href="/demo/style.css">
+<body data-fit-demo>
+<header><div class="nav"><strong>핏버디</strong><span>예시 데이터 시연</span></div></header>
+<main data-product>
+  <nav aria-label="시연 상품">
+    <a href="/demo/?item=slim">코튼 셔츠</a>
+    <a href="/demo/?item=roomy">릴랙스 셔츠</a>
+    <a href="/demo/?item=missing">실측 미제공</a>
+  </nav>
+  <div class="product">
+    <div class="studio" data-product-image role="img" aria-label="예시 셔츠 이미지"><div class="shirt"><i></i><b></b></div></div>
+    <section>
+      <p class="category">상의 / 셔츠</p>
+      <h1 data-title></h1>
+      <p class="desc"></p>
+      <label for="size">사이즈</label>
+      <select data-size id="size"><option value="">사이즈를 선택하세요</option><option selected>M</option><option>L</option></select>
+      <table><caption>상품 실측 (cm)</caption><thead><tr><th>사이즈</th><th>어깨너비</th></tr></thead><tbody></tbody></table>
+    </section>
+  </div>
+</main>
+<script src="/demo/product.js"></script>
+<script src="/extension/fit.js"></script>
+<script src="/extension/catalog.js"></script>
+<script src="/demo/boot.js"></script>

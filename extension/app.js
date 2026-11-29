@@ -7,6 +7,7 @@
   if (!runtime?.id && !document.body.hasAttribute('data-standalone')) return;
   if (!catalog.read() && !location.hostname.endsWith('musinsa.com')) return;
 
+  if (document.querySelector('fit-buddy')) return;
   const host = document.createElement('fit-buddy');
   document.body.append(host);
   const shadow = host.attachShadow({ mode: 'open' });

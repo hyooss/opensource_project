@@ -1,0 +1,11 @@
+*{box-sizing:border-box}body{margin:0;background:#f7f5f2;color:#25213a;font:16px/1.55 system-ui,sans-serif}header{border-bottom:1px solid #ded8e6;background:#fff}
+.nav,main{max-width:1120px;margin:auto;padding:20px 28px}.nav{display:flex;align-items:center;justify-content:space-between}.nav strong{font-size:27px;letter-spacing:-.07em}.nav span{color:#6744a4;background:#eee7fa;border-radius:30px;padding:5px 13px;font-size:13px}
+nav{display:flex;gap:8px;margin:10px 0 25px;flex-wrap:wrap}nav a{color:#493469;text-decoration:none;border:1px solid #d9cfe8;padding:8px 14px;border-radius:24px}nav a[aria-current]{background:#452b6b;color:white;border-color:#452b6b}
+.product{display:grid;grid-template-columns:1.2fr 1fr;gap:46px}.studio{display:grid;place-items:center;aspect-ratio:1;background:radial-gradient(#f5f0ff,#e5dbf3);border-radius:22px;overflow:hidden}
+.shirt{position:relative;width:73%;height:77%;filter:drop-shadow(0 12px 16px #1c174c55)}.shirt:before{content:"";position:absolute;inset:0;background:linear-gradient(95deg,#2c406a,#647ba3 51%,#394f77);clip-path:polygon(29% 7%,42% 2%,58% 2%,71% 7%,87% 13%,100% 60%,83% 69%,75% 46%,75% 94%,65% 98%,35% 98%,25% 94%,25% 46%,17% 69%,0 60%,13% 13%)}
+.roomy .studio{background:radial-gradient(#fff6df,#efdec1)}.roomy .shirt:before{background:linear-gradient(95deg,#7a5447,#bf917a 51%,#915e4c)}
+.shirt i{position:absolute;inset:2% 34% auto;height:29%;clip-path:polygon(0 14%,28% 0,50% 60%,72% 0,100% 14%,82% 100%,50% 60%,18% 100%);background:#fffc}
+.shirt b{position:absolute;top:20%;bottom:4%;left:49%;width:2%;background:#25213a44;border-left:1px solid #fff5}
+.category{color:#6a5982;font-size:13px}h1{margin:5px 0;font-size:clamp(28px,5vw,55px);letter-spacing:-.07em}.desc{color:#58516a;margin-bottom:24px}select{display:block;margin:6px 0 25px;padding:8px 12px;border-radius:8px;border:1px solid #bcb1cd;background:#fff;color:inherit;font:inherit}
+table{border-collapse:collapse;width:100%;text-align:left;background:white}caption{text-align:left;font-weight:650;margin-bottom:6px}td,th{padding:9px 12px;border-bottom:1px solid #e3deeb}th{background:#efe9f7}
+@media(max-width:660px){.product{grid-template-columns:1fr;gap:15px}main{padding-bottom:175px}}
