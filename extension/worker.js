@@ -23,6 +23,7 @@ async function renderedMeasurements(message) {
   if (renderedLookup) return renderedLookup.key === key ? renderedLookup.result : null;
   const result = (async () => {
     const tab = await chrome.tabs.create({ url: url.origin + prefix + message.id, active: false });
+    let metadata = null;
     try {
       for (let i = 0; i < 12; i++) {
         await wait(750);
@@ -30,8 +31,9 @@ async function renderedMeasurements(message) {
           type: 'fit-read-rendered', id: message.id, site: message.site
         }).catch(() => null);
         if (data?.sizes?.length) return data;
+        if (Number.isSafeInteger(data?.totalReviews)) metadata = data;
       }
-      return null;
+      return metadata;
     } finally {
       await chrome.tabs.remove(tab.id).catch(() => {});
     }

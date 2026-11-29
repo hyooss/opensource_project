@@ -54,3 +54,18 @@ console.log('쇼핑몰별 치수 형식 및 사이즈별 후기 요약 검증 �
 const coat = compare({ sleeve: { cm: 87.5, unit: 'length' } }, 'top', { fit: 'neat', measures: { arm: 57 } });
 assert.deepEqual(coat.missing, ['소매']);
 assert.equal(coat.facts.length, 0);
+
+const reviewTab = {
+  props: { pageProps: { dehydratedState: { queries: [{
+    queryKey: ['getPdpBaseInfo'],
+    state: { data: { tab_list: [{tab: { type: 'REVIEW', sub_title: { text: '2,959' } }}] } }
+  }] } } }
+};
+assert.equal(reviews.sourceTotal({ querySelector: () => ({textContent: JSON.stringify(reviewTab)}) }, 'zigzag'), 2959);
+assert.equal(reviews.sourceTotal({ querySelector: () => ({textContent: '리뷰 5,039'}) }, 'ably'), 5039);
+const selected = [{option:'L',text:'허리가 편해요',height:160,weight:50}];
+selected.total = 9125;
+selected.sizeTotal = 2959;
+const checked = reviews.overview(selected,'L',{height:160,weight:50});
+assert.match(checked.counts,/상품 전체 후기 9,125건.*L 구매 후기 전체 2,959건/);
+assert.match(checked.general,/분석 표본 1건/);

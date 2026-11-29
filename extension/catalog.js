@@ -106,8 +106,10 @@
   async function readRendered() {
     const current = read();
     if (!current) return null;
-    if (current.sizes.size) return current;
-    return embeddedMeasurements(document).catch(() => null);
+    const result = current.sizes.size ? current : await embeddedMeasurements(document).catch(() => null);
+    const totalReviews = globalThis.FitBuddyReviews.sourceTotal(document, current.site);
+    return result ? { ...result, totalReviews } : Number.isSafeInteger(totalReviews)
+      ? { category: null, sizes: new Map(), totalReviews } : null;
   }
 
   globalThis.chrome?.runtime?.onMessage?.addListener((message, sender, reply) => {
@@ -118,7 +120,7 @@
       return;
     }
     readRendered().then(result => reply(result && {
-      category: result.category, sizes: [...result.sizes]
+      category: result.category, sizes: [...result.sizes], totalReviews: result.totalReviews
     }), () => reply(null));
     return true;
   });
@@ -164,13 +166,17 @@
   function cards() {
     if (!supported() || getId(location.href)) return [];
     const root = document;
+    const media = 'img,video,picture,canvas,[role="img"]';
     const selector = 'a[href*="/products/"],a[href*="/app/goods/"],a[href*="/goods/"]';
     const found = [...root.querySelectorAll(selector)]
-      .filter(link => stores.reference(link.href)?.site === siteName() && (link.querySelector('img') || link.textContent.trim()))
+      .filter(link => stores.reference(link.href)?.site === siteName() && (link.querySelector(media) || link.textContent.trim() || link.getAttribute('aria-label')))
       .map(link => {
         const ref = stores.reference(link.href);
         const { id } = ref;
         let element = link;
+        const box = link.getBoundingClientRect();
+        const visual = link.querySelector(media);
+        if ((box.width < 28 || box.height < 28) && visual) element = visual;
         for (let ancestor = link.parentElement, depth = 0; ancestor && depth < 4; ancestor = ancestor.parentElement, depth++) {
           const links = [...ancestor.querySelectorAll(selector)];
           if (!links.length || links.some(other => getId(other.href) !== id)) break;
@@ -184,15 +190,15 @@
         .filter(ref => ref?.site === siteName());
       const ids = new Set(links.map(ref => ref.id));
       if (ids.size !== 1) continue;
-      const image = [...dialog.querySelectorAll('img')].find(node =>
-        node.getBoundingClientRect().width >= 100);
+      const image = [...dialog.querySelectorAll(media)].find(node =>
+        node.getBoundingClientRect().width >= 32 && node.getBoundingClientRect().height >= 32);
       if (!image) continue;
       found.push({ ...links[0], element: image,
         title: normalize(dialog.querySelector('h1,h2,[role="heading"]')?.textContent || image.alt) || '미리보기 상품' });
     }
     return found.filter(card => {
         const rect = card.element.getBoundingClientRect();
-        return rect.width >= 65 && rect.height >= 70 && rect.top < innerHeight && rect.bottom > 0;
+        return rect.width >= 28 && rect.height >= 28 && rect.top < innerHeight && rect.bottom > 0;
       });
   }
 
@@ -208,7 +214,9 @@
   }
 
   function cardAt(bounds) {
-    const hits = cards().map(card => ({ ...card, score: overlap(card.element, bounds) }))
+    const x = (bounds.left + bounds.right) / 2, y = (bounds.top + bounds.bottom) / 2;
+    const dialog = document.elementFromPoint(x,y)?.closest('[role="dialog"],dialog[open]');
+    const hits = cards().filter(card => !dialog || dialog.contains(card.element)).map(card => ({ ...card, score: overlap(card.element, bounds) }))
       .filter(card => card.score >= .25).sort((a, b) => b.score - a.score);
     return hits.length && !hits.some(card => card.id !== hits[0].id && card.score >= hits[0].score * .80)
       ? hits[0] : null;
@@ -250,7 +258,11 @@
             .map(row => [row.name, row.items]), data.typeName);
         }
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-        return packaging(stores.measurements(page, ref.site));
+        const result = packaging(stores.measurements(page, ref.site));
+        const totalReviews = globalThis.FitBuddyReviews.sourceTotal(page, ref.site);
+        return result || Number.isSafeInteger(totalReviews) ? {
+          category: null, sizes: new Map(), ...result, totalReviews
+        } : null;
       }).catch(() => {
         cache.delete(key);
         return null;
@@ -265,11 +277,13 @@
     if (fast?.sizes.size || ref.site === 'musinsa') return fast;
     try {
       const result = await chrome.runtime.sendMessage({ type: 'fit-render-product', url: ref.url, site: ref.site, id: ref.id });
-      if (!result?.sizes?.length) return null;
-      const converted = { category: result.category, sizes: new Map(result.sizes) };
+      if (!result?.sizes?.length) return Number.isSafeInteger(result?.totalReviews)
+        ? { category: null, sizes: new Map(), totalReviews: result.totalReviews } : fast;
+      const converted = { category: result.category, sizes: new Map(result.sizes),
+        totalReviews: result.totalReviews ?? fast?.totalReviews };
       cache.set(ref.site + ':' + ref.id, Promise.resolve(converted));
       return converted;
-    } catch { return null; }
+    } catch { return fast; }
   }
 
   function label(site) {
@@ -278,8 +292,11 @@
 
   function visibleReviews(product) {
     const ref = stores.reference(location.href);
-    return ref && ref.id === product.id && ref.site === product.site
-      ? globalThis.FitBuddyReviews.read(document, ref.site) : [];
+    const visible = ref && ref.id === product.id && ref.site === product.site;
+    const reader = globalThis.FitBuddyReviews;
+    const rows = visible ? reader.read(document, ref.site) : [];
+    rows.total = (visible ? reader.sourceTotal(document, ref.site) : undefined) ?? product.totalReviews;
+    return rows;
   }
 
   globalThis.FitBuddyCatalog = { read, imageMatch, cards, cardAt, lookup, lookupSelected, readRendered, readTable, getId, supported, packaging, label, visibleReviews };
