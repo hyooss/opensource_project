@@ -43,6 +43,7 @@
         const unit = !flat ? 'length' : /둘레/.test(name) ? 'circumference' :
           /단면|너비|넓이/.test(name) ? 'flat' : null;
         if (unit) dimensions[key] = { cm, unit };
+        else (dimensions.unverified ??= {})[key] = cm;
       }
       if (Object.keys(dimensions).length) sizes.set(normalize(label).toUpperCase(), dimensions);
     }
@@ -68,7 +69,14 @@
         entries = rows.flatMap(row => {
           const size = normalize(row.cells[0]?.textContent);
           const values = items(row, headers.slice(1), 1);
-          if (!lengths.length) return [[size, values]];
+          if (!lengths.length) {
+            const total = values.find(item => /^(총장|총길이)$/.test(item.name));
+            const combined = total?.value.match(/^(\d{1,3}(?:\.\d+)?)\s*\(LONG\s+(\d{1,3}(?:\.\d+)?)\)$/i);
+            if (!combined) return [[size, values]];
+            const rest = values.filter(item => item !== total);
+            return [['기본', combined[1]], ['롱', combined[2]]].map(([variant, value]) =>
+              [`${size} · ${variant}`, [...rest, { name: total.name, value }]]);
+          }
           return lengths.map(([label, index]) => [`${size} · ${label}`, [
             ...values, { name: '총장', value: normalize(row.cells[index]?.textContent) }
           ]]);
@@ -82,15 +90,8 @@
 
   const embeddedRequests = new Map();
   async function embeddedMeasurements(root) {
-    const frame = [...root.querySelectorAll('iframe[src]')].find(node => {
-      try {
-        const url = new URL(node.src);
-        return url.origin === 'https://fit1.cre.ma' &&
-          /^\/[A-Za-z0-9.-]+\/fit\/products\/\d+\/combined_fit_product\/?$/.test(url.pathname);
-      } catch { return false; }
-    });
-    if (!frame) return null;
-    const url = frame.src;
+    const url = [...root.querySelectorAll('iframe[src]')].map(node => stores.cremaUrl(node.src)).find(Boolean);
+    if (!url) return null;
     if (embeddedRequests.has(url)) return embeddedRequests.get(url);
     const request = chrome.runtime.sendMessage({ type: 'fit-crema', url }).then(response => {
       if (!response?.html) return null;
@@ -107,9 +108,11 @@
     const current = read();
     if (!current) return null;
     const result = current.sizes.size ? current : await embeddedMeasurements(document).catch(() => null);
-    const totalReviews = globalThis.FitBuddyReviews.sourceTotal(document, current.site);
-    return result ? { ...result, totalReviews } : Number.isSafeInteger(totalReviews)
-      ? { category: null, sizes: new Map(), totalReviews } : null;
+    const reader = globalThis.FitBuddyReviews;
+    const totalReviews = reader.sourceTotal(document, current.site);
+    const reviewRows = reader.read(document, current.site);
+    return result || Number.isSafeInteger(totalReviews) || reviewRows.length
+      ? { category: null, sizes: new Map(), ...result, totalReviews, reviewRows } : null;
   }
 
   globalThis.chrome?.runtime?.onMessage?.addListener((message, sender, reply) => {
@@ -120,7 +123,7 @@
       return;
     }
     readRendered().then(result => reply(result && {
-      category: result.category, sizes: [...result.sizes], totalReviews: result.totalReviews
+      category: result.category, sizes: [...result.sizes], totalReviews: result.totalReviews, reviewRows: result.reviewRows
     }), () => reply(null));
     return true;
   });
@@ -180,10 +183,17 @@
         for (let ancestor = link.parentElement, depth = 0; ancestor && depth < 4; ancestor = ancestor.parentElement, depth++) {
           const links = [...ancestor.querySelectorAll(selector)];
           if (!links.length || links.some(other => getId(other.href) !== id)) break;
-          if (links.length > 1) element = ancestor;
+          const visual = ancestor.querySelector(media);
+          const text = normalize(ancestor.textContent);
+          const rect = ancestor.getBoundingClientRect();
+          if (visual && text.length >= 5 && rect.width >= 28 && rect.height >= 28 &&
+              rect.width < innerWidth * .9 && rect.height < innerHeight * 1.4) {
+            element = ancestor;
+            break;
+          }
         }
         return { ...ref, element,
-          title: normalize(link.querySelector('img')?.alt || link.getAttribute('aria-label') || link.textContent) || '선택한 상품' };
+          title: normalize(link.getAttribute('aria-label') || link.textContent || element.querySelector('img')?.alt) || '선택한 상품' };
       })
     for (const dialog of root.querySelectorAll('[role="dialog"],dialog[open]')) {
       const links = [...dialog.querySelectorAll(selector)].map(link => stores.reference(link.href))
@@ -260,8 +270,9 @@
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const result = packaging(stores.measurements(page, ref.site));
         const totalReviews = globalThis.FitBuddyReviews.sourceTotal(page, ref.site);
-        return result || Number.isSafeInteger(totalReviews) ? {
-          category: null, sizes: new Map(), ...result, totalReviews
+        const reviewRows = globalThis.FitBuddyReviews.read(page, ref.site);
+        return result || Number.isSafeInteger(totalReviews) || reviewRows.length ? {
+          category: null, sizes: new Map(), ...result, totalReviews, reviewRows
         } : null;
       }).catch(() => {
         cache.delete(key);
@@ -278,9 +289,9 @@
     try {
       const result = await chrome.runtime.sendMessage({ type: 'fit-render-product', url: ref.url, site: ref.site, id: ref.id });
       if (!result?.sizes?.length) return Number.isSafeInteger(result?.totalReviews)
-        ? { category: null, sizes: new Map(), totalReviews: result.totalReviews } : fast;
+        ? { category: null, sizes: new Map(), totalReviews: result.totalReviews, reviewRows: result.reviewRows } : fast;
       const converted = { category: result.category, sizes: new Map(result.sizes),
-        totalReviews: result.totalReviews ?? fast?.totalReviews };
+        totalReviews: result.totalReviews ?? fast?.totalReviews, reviewRows: result.reviewRows ?? fast?.reviewRows };
       cache.set(ref.site + ':' + ref.id, Promise.resolve(converted));
       return converted;
     } catch { return fast; }
@@ -294,7 +305,7 @@
     const ref = stores.reference(location.href);
     const visible = ref && ref.id === product.id && ref.site === product.site;
     const reader = globalThis.FitBuddyReviews;
-    const rows = visible ? reader.read(document, ref.site) : [];
+    const rows = visible ? reader.read(document, ref.site) : [...(product.reviewRows ?? [])];
     rows.total = (visible ? reader.sourceTotal(document, ref.site) : undefined) ?? product.totalReviews;
     return rows;
   }

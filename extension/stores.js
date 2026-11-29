@@ -15,6 +15,16 @@
     } catch { return null; }
   }
 
+  function cremaUrl(value) {
+    try {
+      const url = new URL(value);
+      if (url.protocol !== 'https:' || url.port || url.username || url.password ||
+          !/^fit\d+\.cre\.ma$/.test(url.hostname) ||
+          !/^\/[A-Za-z0-9.-]+\/fit\/products\/\d+\/combined_fit_product\/?$/.test(url.pathname)) return '';
+      return url.origin + url.pathname;
+    } catch { return ''; }
+  }
+
   function description(document) {
     const next = document.querySelector('#__NEXT_DATA__')?.textContent;
     if (!next) return '';
@@ -70,11 +80,53 @@
     return [...rows];
   }
 
+  function inlineRows(text) {
+    const rows = new Map();
+    let fabric = '', size = '';
+    const sizePattern = /^(FREE|ONE SIZE|XS|S|M|L|XL|[2-6]XL|F|\d{2,3})(?:\s*[:：]\s*|$)/i;
+    const fieldPattern = /^(어깨(?:너비)?|가슴(?:단면|둘레)?|허리(?:단면|둘레)?|(?:힙|엉덩이)(?:단면|둘레)?|허벅지(?:단면|둘레)?|밑위(?:길이)?|밑단(?:단면)?|소매(?:길이)?|인심|총장|총길이)\s*(\d{1,3}(?:\.\d+)?)\s*(?:cm)?$/i;
+    for (const raw of text.split(/[\r\n]+/)) {
+      let line = raw.trim();
+      if (!line) continue;
+      if (/^MODEL SIZE/i.test(line)) { size = ''; fabric = ''; continue; }
+      if (/^(?:봄\s*\/\s*가을|기모\s*\/\s*융기모|기모|융기모|여름|사계절)$/.test(line)) {
+        fabric = line.replace(/\s+/g,''); size = ''; continue;
+      }
+      const found = line.match(sizePattern);
+      if (found) {
+        size = found[1].toUpperCase();
+        line = line.slice(found[0].length).trim();
+      }
+      if (!size || !line || line.length > 260 || !line.includes('/')) continue;
+      const fields = [];
+      const lengths = new Map();
+      for (const part of line.split('/').map(value => value.trim())) {
+        if (/^(총장|총길이)\s*\(/.test(part)) {
+          for (const match of part.matchAll(/\((숏|기본|롱)\)\s*(\d{1,3}(?:\.\d+)?)/g)) {
+            lengths.set(match[1], Number(match[2]));
+          }
+          continue;
+        }
+        const match = part.match(fieldPattern);
+        if (match) fields.push({ name: match[1], value: Number(match[2]) });
+      }
+      if (fields.length < 3 || !/허리|가슴|어깨/.test(line)) continue;
+      const label = [size, fabric].filter(Boolean).join(' · ');
+      if (lengths.size) {
+        for (const [variant, value] of lengths) rows.set(label + ' · ' + variant, [...fields, { name: '총장', value }]);
+      } else rows.set(label, fields);
+      size = '';
+    }
+    return [...rows];
+  }
+
   function measurements(document, site) {
     const text = site === 'zigzag' ? htmlLines(description(document)) : '';
     const visible = document.body?.innerText ?? '';
-    return sellerRows(text || visible);
+    const source = text || visible;
+    const standard = sellerRows(source);
+    return standard.length ? standard : inlineRows(source);
   }
 
-  globalThis.FitBuddyStores = { sites, siteFor, reference, measurements, sellerRows };
+  globalThis.FitBuddyStores = { sites, siteFor, reference, measurements, sellerRows, inlineRows, cremaUrl };
 })();
