@@ -53,6 +53,23 @@
       .avatar-tools{display:flex;align-items:center;justify-content:space-between}
       label.check{display:flex;align-items:center;gap:8px} .check input{width:auto}
       .avatar-preview{animation:none}
+      [data-face=soft] .portrait-face{inset-inline:13px}
+      [data-face=square] .portrait-face{border-radius:27%;inset-inline:11px}
+      .body-edit{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
+      .body-edit .body-models{grid-template-columns:1fr 1fr;gap:4px}
+      .body-models .body-choice{line-height:1.3}.body-models canvas{height:83px}
+      .body-measures{max-height:240px;overflow:auto;padding:0 3px}
+      .measure-pair{margin-bottom:4px}.measure-pair label{font-size:12px;margin:0}
+      .measure-pair input[type=range]{padding:0;height:12px;accent-color:#633cbb}
+      .avatar-stage{height:112px;display:grid;place-items:center;border-radius:16px;background:radial-gradient(#fff,#eee3ff)}
+      .avatar-stage .avatar{transform:scale(2.1)}
+      .avatar-tabs,.avatar-options{display:grid;gap:5px;margin-top:7px;grid-template-columns:repeat(4,minmax(0,1fr))}
+      .avatar-options{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .avatar-option{display:grid;justify-items:center;gap:4px;font-size:11px;padding:4px}
+      .avatar-tabs button{font-size:12px;padding:5px 2px}
+      .avatar-tabs button[aria-pressed=true],.avatar-option[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
+      details summary{cursor:pointer;font-size:13px;margin:8px 0}
+      .evidence[hidden]{display:none}
       .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px}.sizes:empty{display:none}
       .sizes button[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
       .hint{display:block;color:#514466;font-size:12px;margin-top:5px}
@@ -73,28 +90,31 @@
         </div>
         <fieldset>
           <legend>나와 닮은 3D 체형</legend>
-          <div class="body-models"></div>
+          <div class="body-edit"><div class="body-models"></div><div class="body-measures"></div></div>
           <button type="button" class="rotate">45° 돌려 보기</button>
           <small class="hint body-caption"></small>
           <small class="hint">키와 몸무게로 비율을 바꾼 예시 모델이야. 실제 신체 치수는 직접 확인해줘.</small>
         </fieldset>
         <fieldset>
           <legend>캐릭터 꾸미기</legend>
-          <div class="avatar-tools"><span class="avatar avatar-preview" aria-label="캐릭터 미리보기" role="img"></span>
-            <label class="check"><input name="glasses" type="checkbox"> 안경</label>
-          </div>
-          <div class="profile-grid">
-            <label>머리 모양<select name="style"><option value="short">짧은 머리</option><option value="long">긴 머리</option><option value="wavy">곱슬 머리</option></select></label>
-            <label>머리색<select name="hair"><option value="dark">검정</option><option value="brown">갈색</option><option value="amber">구리색</option></select></label>
-            <label>피부톤<select name="skin"><option value="light">밝은 톤</option><option value="tan">중간 톤</option><option value="deep">짙은 톤</option></select></label>
-            <label>상의 색<select name="outfit"><option value="lilac">라일락</option><option value="mint">민트</option><option value="navy">네이비</option></select></label>
+          <div class="avatar-stage"><span class="avatar avatar-preview" aria-label="캐릭터 미리보기" role="img"></span></div>
+          <div class="avatar-tabs" aria-label="꾸미기 항목"></div>
+          <div class="avatar-options"></div>
+          <div hidden>
+            <select name="style"><option value="short"></option><option value="long"></option><option value="wavy"></option></select>
+            <select name="hair"><option value="dark"></option><option value="brown"></option><option value="amber"></option></select>
+            <select name="skin"><option value="light"></option><option value="tan"></option><option value="deep"></option></select>
+            <select name="outfit"><option value="lilac"></option><option value="mint"></option><option value="navy"></option></select>
+            <select name="face"><option value="round"></option><option value="soft"></option><option value="square"></option></select>
+            <input name="glasses" type="checkbox">
           </div>
         </fieldset>
         <fieldset>
           <legend>상품 핏 비교</legend>
           <label>편하게 입는 상의 어깨너비 (cm)<input name="reference" type="number" min="20" max="100" step="0.1" placeholder="예: 47"></label>
           <label>선호 핏<select name="fit"><option value="neat">기본핏</option><option value="relaxed">여유핏</option><option value="oversized">오버핏</option></select></label>
-          <small class="hint">추천을 받으려면 평소 편하게 입는 상의의 어깨너비를 입력해줘.</small>
+          <details><summary>잘 맞는 상의·바지 실측 추가</summary><div class="garment-measures profile-grid"></div></details>
+          <small class="hint">신체 둘레와 옷의 단면을 구분해 비교해. 기준 옷 치수가 있으면 그 치수를 우선 사용해.</small>
         </fieldset>
         <button type="submit" class="primary">프로필 저장</button>
       </form>
