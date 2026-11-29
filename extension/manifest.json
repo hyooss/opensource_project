@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "핏버디 · 내 옷 친구",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "무신사·지그재그·에이블리 상품의 핏을 알려주는 캐릭터",
   "permissions": [
     "storage"
   ],
   "host_permissions": [
     "http://127.0.0.1:4173/*",
-    "https://*.cre.ma/*"
+    "https://*.cre.ma/*",
+    "https://api.zigzag.kr/*"
   ],
   "background": {
     "service_worker": "worker.js"

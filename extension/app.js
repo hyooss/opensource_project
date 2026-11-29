@@ -25,6 +25,8 @@
       button,input,select{font:inherit} button{cursor:pointer;border:1px solid #dcd6ef;border-radius:10px;background:#fff;color:#25203c;padding:7px 11px}
       button:hover{background:#eee7ff} button:focus-visible{outline:3px solid #7951d6;outline-offset:2px}
       .primary{background:#633cbb;color:white;border-color:#633cbb}.primary:hover{background:#4f289e}
+      .review-check{max-width:100%;background:white;border-radius:14px;padding:8px;box-shadow:0 4px 16px #24184930}
+      .review-check p{font-size:12px;margin:5px 0 0;color:#453755}
       .controls{display:flex;align-items:center;gap:8px;padding:6px;background:white;border-radius:28px;box-shadow:0 8px 25px #24184940}
       .avatar{position:relative;display:inline-block;flex:none;width:43px;height:43px;overflow:hidden;border-radius:50%;background:#eee5ff;animation:float 3s ease-in-out infinite}
       @keyframes float{50%{transform:translateY(-4px)}}@media(prefers-reduced-motion:reduce){.avatar{animation:none}}
@@ -132,6 +134,10 @@
         </fieldset>
         <button type="submit" class="primary">프로필 저장</button>
       </form>
+      <div class="review-check" hidden>
+        <button type="button">후기 연결 확인</button>
+        <p role="status" aria-live="polite"></p>
+      </div>
       <div class="controls"><span class="avatar floating-avatar" aria-hidden="true"></span><button type="button" class="pick primary">상품 선택</button><button type="button" class="settings" aria-expanded="false">내 체형</button></div>
     </section>
     <div class="card-mark" hidden></div>
@@ -152,6 +158,11 @@
   const defaults = { ...body.defaults, height: null, weight: null, reference: null, fit: 'relaxed' };
   let profile = defaults;
   let current = null;
+  let reviewCheckId = '';
+  let reviewCheckSelection = -1;
+  const reviewCheck = first('.review-check');
+  const reviewCheckButton = reviewCheck.querySelector('button');
+  const reviewCheckStatus = reviewCheck.querySelector('p');
   let manualSize = '';
   let lastPath = '';
   let lastSiteSize = '';
@@ -364,6 +375,40 @@
     host.style.setProperty('--dock-bottom', bottom + 'px');
   }
 
+  function syncReviewCheck() {
+    const id = current?.site === 'zigzag' && runtime?.id ? current.id : '';
+    if (id !== reviewCheckId || fetchSequence !== reviewCheckSelection) {
+      reviewCheckSelection = fetchSequence;
+      reviewCheckId = id;
+      reviewCheckButton.disabled = false;
+      reviewCheckStatus.textContent = '';
+    }
+    reviewCheck.hidden = !id;
+  }
+
+  reviewCheckButton.addEventListener('click', async () => {
+    const id = reviewCheckId;
+    const selection = fetchSequence;
+    if (!id) return;
+    reviewCheckButton.disabled = true;
+    reviewCheckStatus.textContent = '첫 페이지와 다음 페이지를 확인하는 중이야…';
+    try {
+      const result = await runtime.sendMessage({ type: 'fit-zigzag-review-check', id });
+      if (reviewCheckId !== id || fetchSequence !== selection) return;
+      if (!result) throw Error('no response');
+      const describe = data => data ? `HTTP ${data.status} · ${data.bytes.toLocaleString('ko-KR')}바이트` : '응답 없음';
+      reviewCheckStatus.textContent = result.ok
+        ? `첫 페이지 ${result.first.count}건 · 다음 페이지 새 후기 ${result.second.newCount}건. 다음 페이지 본문 ${result.second.withText}건 · 구매 옵션 ${result.second.withOption}건 확인.`
+        : `${result.phase} · ${describe(result.page)}. ${result.error}`;
+    } catch {
+      if (reviewCheckId === id && fetchSequence === selection) {
+        reviewCheckStatus.textContent = '확장 프로그램의 백그라운드 응답을 받지 못했어.';
+      }
+    } finally {
+      if (reviewCheckId === id && fetchSequence === selection) reviewCheckButton.disabled = false;
+    }
+  });
+
   function refresh() {
     const detailId = catalog.getId(location.href);
     const page = detailId ? location.hostname + ':' + detailId : location.pathname + location.search;
@@ -429,6 +474,7 @@
         ? { ...detail, ...productData, sizes: detail.category === productData.category
           ? new Map([...detail.sizes, ...productData.sizes]) : productData.sizes }
         : detail);
+    syncReviewCheck();
     widget.hidden = !current && !catalog.supported();
     positionMark();
     const active = manualSize || siteSize;
