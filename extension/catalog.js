@@ -1,17 +1,11 @@
 (() => {
-  const hosts = ['www.musinsa.com', 'musinsa.com'];
+  const stores = globalThis.FitBuddyStores;
   const normalize = value => String(value ?? '').trim().replace(/\s+/g, ' ');
-  const locationUrl = () => new URL(location.href);
-  const isMusinsa = () => hosts.includes(location.hostname);
+  const siteName = () => stores.siteFor(location.hostname);
+  const supported = () => Boolean(siteName());
   const isDemo = () => document.body?.hasAttribute('data-fit-demo') &&
     (location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname));
-
-  function getId(url) {
-    try {
-      const parsed = new URL(url, location.href);
-      return hosts.includes(parsed.hostname) && parsed.pathname.match(/^\/(?:app\/goods|products)\/(\d{1,10})\/?$/)?.[1] || '';
-    } catch { return ''; }
-  }
+  const getId = url => stores.reference(url)?.id ?? '';
 
   function field(name, category) {
     const text = normalize(name).replace(/^[\d.]+\s*/, '').replace(/[\s()·]/g, '').replace(/cm$/i, '');
@@ -77,15 +71,24 @@
     return { category: null, sizes: new Map() };
   }
 
+  let detailCache = null;
   function read(fallback) {
     const demo = isDemo();
-    if (!demo && !isMusinsa()) return null;
-    const id = demo ? 'demo:' + location.search : getId(location.href);
-    if (!id) return null;
+    if (!demo && !supported()) return null;
+    const ref = demo ? { id: 'demo:' + location.search, site: 'demo' } : stores.reference(location.href);
+    if (!ref) return null;
     const root = demo ? document.querySelector('[data-product]') : document;
     if (!root) return null;
-    const result = readTable(root);
-    return { ...result, id, demo, title: normalize(root.querySelector('[data-title], h1')?.textContent) ||
+    let result = readTable(root);
+    if (!result.sizes.size && ['zigzag','ably'].includes(ref.site)) {
+      const now = Date.now();
+      if (detailCache?.id !== ref.id || detailCache.site !== ref.site ||
+          (!detailCache.result?.sizes.size && now - detailCache.time > 1500)) {
+        detailCache = { ...ref, time: now, result: packaging(stores.measurements(document, ref.site)) };
+      }
+      if (detailCache.result?.sizes.size) result = detailCache.result;
+    }
+    return { ...result, ...ref, demo, title: normalize(root.querySelector('[data-title], h1')?.textContent) ||
       normalize(document.querySelector('meta[property="og:title"]')?.content) || document.title,
       selected: demo ? root.querySelector('[data-size]')?.value : siteSelection(result.sizes.size ? result.sizes : fallback?.sizes ?? result.sizes) };
   }
@@ -107,19 +110,21 @@
   }
 
   function cards() {
-    if (!isMusinsa() || getId(location.href)) return [];
+    if (!supported() || getId(location.href)) return [];
     const root = document.querySelector('main') ?? document;
-    return [...root.querySelectorAll('a[href*="/products/"],a[href*="/app/goods/"]')]
-      .filter(link => getId(link.href) && link.querySelector('img'))
+    const selector = 'a[href*="/products/"],a[href*="/app/goods/"],a[href*="/goods/"]';
+    return [...root.querySelectorAll(selector)]
+      .filter(link => stores.reference(link.href)?.site === siteName() && (link.querySelector('img') || link.textContent.trim()))
       .map(link => {
-        const id = getId(link.href);
+        const ref = stores.reference(link.href);
+        const { id } = ref;
         let element = link;
         for (let ancestor = link.parentElement, depth = 0; ancestor && depth < 4; ancestor = ancestor.parentElement, depth++) {
-          const links = [...ancestor.querySelectorAll('a[href*="/products/"],a[href*="/app/goods/"]')];
+          const links = [...ancestor.querySelectorAll(selector)];
           if (!links.length || links.some(other => getId(other.href) !== id)) break;
           if (links.length > 1) element = ancestor;
         }
-        return { id, element,
+        return { ...ref, element,
           title: normalize(link.querySelector('img')?.alt || link.getAttribute('aria-label') || link.textContent) || '선택한 상품' };
       })
       .filter(card => {
@@ -150,33 +155,57 @@
     const images = product.demo ? [...document.querySelectorAll('[data-product-image]')] :
       [...document.images].filter(image => {
         try {
-          const url = new URL(image.currentSrc || image.src, locationUrl());
-          return url.hostname === 'image.msscdn.net' &&
+          const url = new URL(image.currentSrc || image.src, location.href);
+          if (product.site === 'musinsa') return url.hostname === 'image.msscdn.net' &&
             new RegExp('/(?:goods_img|prd_img)/[0-9]+/' + product.id + '/').test(url.pathname);
+          if (stores.reference(image.closest('a[href]')?.href)) return false;
+          const og = document.querySelector('meta[property="og:image"]')?.content;
+          if (og && url.pathname === new URL(og, location.href).pathname) return true;
+          if (product.site === 'ably' && url.pathname.includes('/pr:GOODS_DETAIL/')) return true;
+          return product.site === 'zigzag' && image.alt.length >= 8 &&
+            normalize(product.title).includes(normalize(image.alt));
         } catch { return false; }
       });
     return images.some(image => image.getBoundingClientRect().width >= 80 && overlap(image, bounds) >= .25);
   }
 
   const cache = new Map();
-  function lookup(id) {
-    if (!/^\d{1,10}$/.test(id) || !isMusinsa()) return Promise.resolve(null);
-    if (cache.has(id)) return cache.get(id);
-    const request = fetch(`https://goods-detail.musinsa.com/api2/goods/${id}/actual-size`, {
-      credentials: 'omit', signal: AbortSignal.timeout(5000)
-    }).then(async response => {
-      if (!response.ok) throw Error('실측 조회 실패');
-      const { data } = await response.json();
-      if (!Array.isArray(data?.sizes)) return null;
-      return packaging(data.sizes.filter(row => Array.isArray(row.items)).map(row => [row.name, row.items]), data.typeName);
-    }).catch(() => {
-      cache.delete(id);
-      return null;
-    });
-    cache.set(id, request);
+  function lookup(ref) {
+    if (!ref || !/^\d{1,12}$/.test(ref.id) || !supported()) return Promise.resolve(null);
+    const key = ref.site + ':' + ref.id;
+    if (cache.has(key)) return cache.get(key);
+    const available = ref.site === 'musinsa'
+      ? `https://goods-detail.musinsa.com/api2/goods/${ref.id}/actual-size` : ref.url;
+    if (!available) return Promise.resolve(null);
+    const request = fetch(available, { credentials: 'omit', signal: AbortSignal.timeout(5000) })
+      .then(async response => {
+        if (!response.ok) throw Error('실측 조회 실패');
+        if (ref.site === 'musinsa') {
+          const { data } = await response.json();
+          if (!Array.isArray(data?.sizes)) return null;
+          return packaging(data.sizes.filter(row => Array.isArray(row.items))
+            .map(row => [row.name, row.items]), data.typeName);
+        }
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        return packaging(stores.measurements(page, ref.site));
+      }).catch(() => {
+        cache.delete(key);
+        return null;
+      });
+    cache.set(key, request);
     if (cache.size > 50) cache.delete(cache.keys().next().value);
     return request;
   }
 
-  globalThis.FitBuddyCatalog = { read, imageMatch, cards, cardAt, lookup, getId, isMusinsa, packaging };
+  function label(site) {
+    return stores.sites[site]?.label ?? '';
+  }
+
+  function visibleReviews(product) {
+    const ref = stores.reference(location.href);
+    return ref && ref.id === product.id && ref.site === product.site
+      ? globalThis.FitBuddyReviews.read(document, ref.site) : [];
+  }
+
+  globalThis.FitBuddyCatalog = { read, imageMatch, cards, cardAt, lookup, getId, supported, packaging, label, visibleReviews };
 })();
