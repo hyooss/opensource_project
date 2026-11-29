@@ -236,7 +236,7 @@
     if (key === reviewKey) return;
     reviewKey = key;
     reviewPanel.replaceChildren();
-    for (const [heading, detail] of [['나와 비슷한 체형의 후기', result.similar], ['전체 후기 요약', result.general]]) {
+    for (const [heading, detail] of [['나와 비슷한 체형의 후기', result.similar], ['핏버디가 확인한 후기', result.general]]) {
       const line = document.createElement('p');
       const title = document.createElement('strong');
       title.textContent = heading;
@@ -326,8 +326,14 @@
     if (detail && !detail.demo && !detail.sizes.size && detailRequested !== detail.id) {
       detailRequested = detail.id;
       const requestedPage = lastPath;
-      catalog.lookup(detail).then(data => {
-        if (lastPath !== requestedPage || !data?.sizes.size) return;
+      (detail.site === 'musinsa' ? catalog.lookup(detail) : catalog.readRendered()).then(data => {
+        if (lastPath !== requestedPage) return;
+        if (!data?.sizes.size) {
+          if (detail.site !== 'musinsa') window.setTimeout(() => {
+            if (lastPath === requestedPage && !productData?.sizes.size) detailRequested = '';
+          }, 1800);
+          return;
+        }
         productData = data;
         refresh();
       });
@@ -373,7 +379,7 @@
     inspected = true;
     refresh();
     show('실측을 확인하고 있어…');
-    const result = await catalog.lookup(card);
+    const result = await catalog.lookupSelected(card);
     if (sequence !== fetchSequence || card.id !== selectedCard?.id) return;
     productData = result ?? { sizes: new Map() };
     manualSize = productData.sizes.keys().next().value ?? '';

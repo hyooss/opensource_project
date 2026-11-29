@@ -63,13 +63,65 @@
           rows.length === pinned.children.length - 1) {
         entries = rows.slice(1).map((row, i) => [normalize(pinned.children[i + 2].textContent), items(row, headers)]);
       } else if (/^(사이즈|size)$/i.test(headers[0])) {
-        entries = rows.map(row => [normalize(row.cells[0]?.textContent), items(row, headers.slice(1), 1)]);
+        const lengths = headers.map((header, index) => [header.match(/^(?:총장|총길이)\s*\((\d{3})\)$/)?.[1], index])
+          .filter(([label]) => label);
+        entries = rows.flatMap(row => {
+          const size = normalize(row.cells[0]?.textContent);
+          const values = items(row, headers.slice(1), 1);
+          if (!lengths.length) return [[size, values]];
+          return lengths.map(([label, index]) => [`${size} · ${label}`, [
+            ...values, { name: '총장', value: normalize(row.cells[index]?.textContent) }
+          ]]);
+        });
       } else continue;
       const parsed = packaging(entries);
       if (parsed?.sizes.size) return parsed;
     }
     return { category: null, sizes: new Map() };
   }
+
+  const embeddedRequests = new Map();
+  async function embeddedMeasurements(root) {
+    const frame = [...root.querySelectorAll('iframe[src]')].find(node => {
+      try {
+        const url = new URL(node.src);
+        return url.origin === 'https://fit1.cre.ma' &&
+          /^\/[A-Za-z0-9.-]+\/fit\/products\/\d+\/combined_fit_product\/?$/.test(url.pathname);
+      } catch { return false; }
+    });
+    if (!frame) return null;
+    const url = frame.src;
+    if (embeddedRequests.has(url)) return embeddedRequests.get(url);
+    const request = chrome.runtime.sendMessage({ type: 'fit-crema', url }).then(response => {
+      if (!response?.html) return null;
+      const result = readTable(new DOMParser().parseFromString(response.html, 'text/html'));
+      return result.sizes.size ? result : null;
+    }).catch(() => null);
+    embeddedRequests.set(url, request);
+    if (embeddedRequests.size > 12) embeddedRequests.delete(embeddedRequests.keys().next().value);
+    request.then(result => { if (!result) embeddedRequests.delete(url); });
+    return request;
+  }
+
+  async function readRendered() {
+    const current = read();
+    if (!current) return null;
+    if (current.sizes.size) return current;
+    return embeddedMeasurements(document).catch(() => null);
+  }
+
+  globalThis.chrome?.runtime?.onMessage?.addListener((message, sender, reply) => {
+    if (message?.type !== 'fit-read-rendered' || sender.id !== chrome.runtime.id) return;
+    const current = stores.reference(location.href);
+    if (!current || current.id !== message.id || current.site !== message.site) {
+      reply(null);
+      return;
+    }
+    readRendered().then(result => reply(result && {
+      category: result.category, sizes: [...result.sizes]
+    }), () => reply(null));
+    return true;
+  });
 
   let detailCache = null;
   function read(fallback) {
@@ -111,9 +163,9 @@
 
   function cards() {
     if (!supported() || getId(location.href)) return [];
-    const root = document.querySelector('main') ?? document;
+    const root = document;
     const selector = 'a[href*="/products/"],a[href*="/app/goods/"],a[href*="/goods/"]';
-    return [...root.querySelectorAll(selector)]
+    const found = [...root.querySelectorAll(selector)]
       .filter(link => stores.reference(link.href)?.site === siteName() && (link.querySelector('img') || link.textContent.trim()))
       .map(link => {
         const ref = stores.reference(link.href);
@@ -127,7 +179,18 @@
         return { ...ref, element,
           title: normalize(link.querySelector('img')?.alt || link.getAttribute('aria-label') || link.textContent) || '선택한 상품' };
       })
-      .filter(card => {
+    for (const dialog of root.querySelectorAll('[role="dialog"],dialog[open]')) {
+      const links = [...dialog.querySelectorAll(selector)].map(link => stores.reference(link.href))
+        .filter(ref => ref?.site === siteName());
+      const ids = new Set(links.map(ref => ref.id));
+      if (ids.size !== 1) continue;
+      const image = [...dialog.querySelectorAll('img')].find(node =>
+        node.getBoundingClientRect().width >= 100);
+      if (!image) continue;
+      found.push({ ...links[0], element: image,
+        title: normalize(dialog.querySelector('h1,h2,[role="heading"]')?.textContent || image.alt) || '미리보기 상품' });
+    }
+    return found.filter(card => {
         const rect = card.element.getBoundingClientRect();
         return rect.width >= 65 && rect.height >= 70 && rect.top < innerHeight && rect.bottom > 0;
       });
@@ -197,6 +260,18 @@
     return request;
   }
 
+  async function lookupSelected(ref) {
+    const fast = await lookup(ref);
+    if (fast?.sizes.size || ref.site === 'musinsa') return fast;
+    try {
+      const result = await chrome.runtime.sendMessage({ type: 'fit-render-product', url: ref.url, site: ref.site, id: ref.id });
+      if (!result?.sizes?.length) return null;
+      const converted = { category: result.category, sizes: new Map(result.sizes) };
+      cache.set(ref.site + ':' + ref.id, Promise.resolve(converted));
+      return converted;
+    } catch { return null; }
+  }
+
   function label(site) {
     return stores.sites[site]?.label ?? '';
   }
@@ -207,5 +282,5 @@
       ? globalThis.FitBuddyReviews.read(document, ref.site) : [];
   }
 
-  globalThis.FitBuddyCatalog = { read, imageMatch, cards, cardAt, lookup, getId, supported, packaging, label, visibleReviews };
+  globalThis.FitBuddyCatalog = { read, imageMatch, cards, cardAt, lookup, lookupSelected, readRendered, readTable, getId, supported, packaging, label, visibleReviews };
 })();

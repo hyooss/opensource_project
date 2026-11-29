@@ -46,7 +46,11 @@ const sample = [
   { option: 'M', height: 175, weight: 65, text: '따뜻해요' }
 ];
 assert.match(reviews.overview(sample,'S',{height:160,weight:50}).similar,/S · 1건.*기장이 길다/);
-assert.match(reviews.overview(sample,'M',{height:160,weight:50}).general,/M · 2건/);
-assert.match(reviews.overview(sample,'L',{height:160,weight:50}).general,/상품 전체 표본 · 3건/);
+assert.match(reviews.overview(sample,'M',{height:160,weight:50}).general,/M 구매 후기 · 분석 표본 2건/);
+assert.match(reviews.overview(sample,'L',{height:160,weight:50}).general,/상품 전체 · 분석 표본 3건/);
 assert.equal(reviews.sizeMatches('롱 / S', 'S · 숏'), false);
 console.log('쇼핑몰별 치수 형식 및 사이즈별 후기 요약 검증 통과');
+
+const coat = compare({ sleeve: { cm: 87.5, unit: 'length' } }, 'top', { fit: 'neat', measures: { arm: 57 } });
+assert.deepEqual(coat.missing, ['소매']);
+assert.equal(coat.facts.length, 0);

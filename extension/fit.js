@@ -35,7 +35,7 @@
       const [label, kind] = fields[key];
       const useGarment = Number.isFinite(garment);
       if (!useGarment && !Number.isFinite(body)) continue;
-      if (!measurement) { missing.push(label); continue; }
+      if (!measurement || (key === 'sleeve' && !row.shoulder)) { missing.push(label); continue; }
       const base = useGarment ? garment : body;
       const flat = kind === 'flat';
       const measured = flat
