@@ -58,7 +58,7 @@
       if (!response.ok) return [];
       const { data } = await response.json();
       if (!Array.isArray(data?.list)) return [];
-      return data.list.slice(0, 20).map(row => {
+      const rows = data.list.slice(0, 20).map(row => {
         const content = typeof row.content === 'string' ? row.content : '';
         const option = typeof row.goodsOption === 'string' ? row.goodsOption : '';
         const person = row.userProfileInfo;
@@ -66,6 +66,8 @@
           ? `${person.userHeight}cm ${person.userWeight}kg` : '';
         return record(content, option, publicBody);
       }).filter(Boolean);
+      rows.total = Number.isSafeInteger(data.total) && data.total >= rows.length ? data.total : undefined;
+      return rows;
     }).catch(() => []);
     requests.set(product.id, request);
     if (requests.size > 30) requests.delete(requests.keys().next().value);
@@ -99,7 +101,9 @@
         !comparable ? '키와 몸무게를 저장하면 비교할 수 있어.' :
         !matching.length ? '구매 사이즈가 확인되는 후기가 없어.' :
         `${size} 구매 후기에서 비슷한 키·몸무게를 확인한 사례가 없어.`,
-      general: general.length ? `${matching.length ? size : '상품 전체 표본'} · ${general.length}건. ${summarize(general)}` :
+      general: general.length ? `${matching.length ? size + ' 구매 후기' : '상품 전체'} · 분석 표본 ${general.length}건. ` +
+        (Number.isFinite(rows.total) ? `상품 전체 후기 ${rows.total.toLocaleString('ko-KR')}건. ` : '') +
+        summarize(general) :
         '현재 화면에서 읽을 수 있는 후기가 없어.'
     };
   }
