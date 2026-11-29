@@ -72,7 +72,10 @@
       .review-panel{border-top:1px solid #dcd2ec;margin-top:9px;padding-top:7px;font-size:12px;color:#453755}
       .review-panel p{margin:3px 0}.review-panel strong{display:block}
       .product-link{display:inline-block;margin-top:7px;font-size:13px;color:#5733a1}
-      .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;max-height:120px;overflow:auto}.sizes:empty{display:none}.size-group{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:flex-end;width:100%}.size-group>span{font-size:12px;margin-right:4px}
+      .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;max-height:120px;overflow:auto}.sizes:empty{display:none}.size-group{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:flex-end;width:100%}.widget .sizes button[data-recommended=true]{background:#d8f3df;border-color:#31834e;color:#164926}
+      .sizes button[data-recommended=true][aria-pressed=true]{outline:2px solid #633cbb;outline-offset:-2px}
+      .sizes button[data-recommended=true]::after{content:'추천';margin-left:5px;font-size:10px;font-weight:700}
+      .size-group>span{font-size:12px;margin-right:4px}
       .sizes button[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
       .hint{display:block;color:#514466;font-size:12px;margin-top:5px}
       .card-mark{position:fixed;pointer-events:none;border:3px solid #845bc7;border-radius:8px;box-shadow:0 0 0 4px #e6d7ffa0}
@@ -163,6 +166,8 @@
   let automaticBusy = false;
   let automaticSeen = new Set();
   let detailRequested = '';
+  let detailStatus = '';
+  let selectionNotice = '';
   const mark = first('.card-mark');
   const reviews = globalThis.FitBuddyReviews;
   let reviewKey = '';
@@ -221,7 +226,7 @@
     evidence.hidden = !lines.length;
     speech.hidden = !message;
     const link = first('.product-link');
-    link.hidden = !selectedCard?.url || !message || message.includes('확인하고 있어');
+    link.hidden = !selectedCard?.url || !message || message.includes('불러오는 중');
     if (selectedCard?.url) link.href = selectedCard.url;
     updateReviews();
     positionMark();
@@ -371,6 +376,9 @@
       lastSiteSize = '';
       automaticSeen = new Set();
       detailRequested = '';
+      detailStatus = '';
+      selectionNotice = '';
+      current = null;
       activeReviews = null;
       overallReviews = null;
       fetchSequence++;
@@ -381,24 +389,39 @@
     const detail = selectedCard ? null : catalog.read(productData);
     const siteSize = detail?.selected ?? '';
     if (siteSize !== lastSiteSize) {
-      if (siteSize && current?.id === detail?.id) inspected = true;
-      manualSize = '';
+      if (siteSize && current?.id === detail?.id) {
+        inspected = true;
+        manualSize = '';
+      }
       lastSiteSize = siteSize;
     }
-    if (detail && !detail.demo && (detail.site === 'musinsa' || !detail.sizes.size) && detailRequested !== detail.id) {
-      detailRequested = detail.id;
+    const zigSizeTab = new URLSearchParams(location.search).get('tab') === 'size';
+    const detailKey = detail && detail.id + ':' + (detail.site === 'zigzag' && zigSizeTab ? 'size' : 'detail');
+    if (detail && !detail.demo && !productData?.sizes.size &&
+        (detail.site === 'musinsa' || !detail.sizes.size) && detailRequested !== detailKey) {
+      detailRequested = detailKey;
+      detailStatus = 'loading';
       const requestedPage = lastPath;
-      (detail.site === 'musinsa' ? catalog.lookup(detail) : catalog.readRendered()).then(data => {
-        if (lastPath !== requestedPage) return;
-        if (!data?.sizes.size) {
-          window.setTimeout(() => {
-            if (lastPath === requestedPage && !productData?.sizes.size) detailRequested = '';
-          }, 2500);
-          return;
-        }
-        productData = data;
+      const requestedKey = detailKey;
+      const query = detail.site === 'musinsa' ? catalog.lookup(detail) :
+        detail.site === 'zigzag' && !zigSizeTab ? catalog.lookupSelected(detail) : catalog.readRendered();
+      query.then(data => {
+        if (lastPath !== requestedPage || detailRequested !== requestedKey) return;
+        detailStatus = data?.sizes.size ? 'ready' : 'failed';
+        if (data) productData = data;
+        refresh();
+      }, () => {
+        if (lastPath !== requestedPage || detailRequested !== requestedKey) return;
+        detailStatus = 'failed';
         refresh();
       });
+    }
+    if (detail?.sizes.size) {
+      detailStatus = 'ready';
+      if (detail.site === 'zigzag') {
+        const previous = productData?.category === detail.category ? productData.sizes : [];
+        productData = { ...productData, category: detail.category, sizes: new Map([...previous, ...detail.sizes]) };
+      }
     }
     current = selectedCard
       ? { ...selectedCard, selected: '', ...productData, sizes: productData?.sizes ?? new Map() }
@@ -410,13 +433,19 @@
     positionMark();
     const active = manualSize || siteSize;
     const labels = [...(current?.sizes.keys() ?? [])];
-    const sizeKey = JSON.stringify([labels, active]);
+    const recommended = fit.bestSize(current, active, profile);
+    const sizeKey = JSON.stringify([labels, active, recommended]);
     if (sizeKey !== renderedSizes) {
       renderedSizes = sizeKey;
-      const button = (name, chosen, action) => {
+      const button = (name, chosen, action, suggested = false) => {
         const element = document.createElement('button');
         element.type = 'button';
         element.textContent = name;
+        if (suggested) {
+          element.dataset.recommended = 'true';
+          element.setAttribute('aria-label', name + ' 추천');
+          element.title = '추천';
+        }
         element.setAttribute('aria-pressed', String(chosen));
         element.addEventListener('click', action);
         return element;
@@ -445,31 +474,40 @@
           return row;
         };
         const sizeButtons = [...variants].map(([name, lengths]) => button(name, name === selected.size,
-          () => choose(lengths.get(selected.variant) ?? lengths.get('기본') ?? lengths.values().next().value)));
+          () => choose(lengths.get(selected.variant) ?? lengths.get('기본') ?? lengths.values().next().value),
+          Boolean(recommended && name === fit.sizeParts(recommended).size)));
         const lengths = variants.get(selected.size);
         const lengthButtons = [...(lengths ?? [])].filter(([name]) => name).map(([name, label]) =>
-          button(name, name === selected.variant, () => choose(label)));
+          button(name, name === selected.variant, () => choose(label), label === recommended));
         sizes.replaceChildren(group('사이즈', sizeButtons));
         if (lengthButtons.length) sizes.append(group('기장', lengthButtons));
-      } else sizes.replaceChildren(...labels.map(label => button(label, label === active, () => choose(label))));
+      } else sizes.replaceChildren(...labels.map(label => button(label, label === active, () => choose(label), label === recommended)));
     }
     const key = JSON.stringify([current?.id, active, [...(current?.sizes ?? [])],
-      profile.reference, profile.fit, profile.measures, profile.garment, inspected]);
+      profile.reference, profile.fit, profile.measures, profile.garment, inspected, detailStatus, selectionNotice]);
     if (key === signature) return;
     signature = key;
     revision++;
     show('');
-    if (overlay.hidden) answer(inspected);
+    if (!overlay.hidden) return;
+    if (selectionNotice) show(selectionNotice);
+    else if (selectedCard && !productData) show('상품을 찾았어. 실측을 불러오는 중이야…');
+    else if (detail && !labels.length && detailStatus === 'loading') show('실측을 불러오는 중이야…');
+    else if (detail?.site === 'zigzag' && !labels.length && detailStatus === 'failed') {
+      show('실측을 자동으로 불러오지 못했어. 사이즈 탭을 열면 실측을 확인할 수 있어.');
+    } else answer(inspected);
   }
 
   async function chooseCard(card) {
     const sequence = ++fetchSequence;
     selectedCard = card;
+    selectionNotice = '';
+    activeReviews = null;
+    overallReviews = null;
     productData = null;
     manualSize = '';
     inspected = true;
     refresh();
-    show('실측을 확인하고 있어…');
     const result = await catalog.lookupSelected(card);
     if (sequence !== fetchSequence || card.id !== selectedCard?.id) return;
     productData = result ?? { sizes: new Map() };
@@ -482,7 +520,7 @@
     const hasMeasures = Number.isFinite(profile.reference) ||
       Object.values(profile.measures ?? {}).some(Number.isFinite) ||
       Object.values(profile.garment ?? {}).some(Number.isFinite);
-    if (!hasMeasures || automaticBusy || automaticSeen.size >= 6 || current || !form.hidden || !overlay.hidden) return;
+    if (selectionNotice || !hasMeasures || automaticBusy || automaticSeen.size >= 6 || current || !form.hidden || !overlay.hidden) return;
     const card = catalog.cards().find(candidate => !automaticSeen.has(candidate.id));
     if (!card) return;
     const sequence = fetchSequence;
@@ -533,6 +571,7 @@
   });
   pick.addEventListener('click', () => {
     revision++;
+    selectionNotice = '';
     show('');
     overlay.hidden = false;
     positionMark();
@@ -591,9 +630,21 @@
         return;
       }
     }
-    show(catalog.getId(location.href) || current?.demo
-      ? '상품 사진 한 장을 네모로 감싸줘.'
-      : '선택한 영역에서 상품 링크를 찾지 못했어. 카드 한 장을 눌러줘.');
+    if (catalog.getId(location.href) || current?.demo) {
+      show('상품 사진 한 장을 네모로 감싸줘.');
+      return;
+    }
+    fetchSequence++;
+    selectedCard = null;
+    current = null;
+    productData = null;
+    manualSize = '';
+    inspected = false;
+    activeReviews = null;
+    overallReviews = null;
+    selectionNotice = '선택한 영역에서 상품 링크를 찾지 못했어. 카드 한 장을 눌러줘.';
+    signature = '';
+    refresh();
   });
   overlay.addEventListener('pointercancel', stopSelection);
   document.addEventListener('change', refresh);

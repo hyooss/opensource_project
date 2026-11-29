@@ -108,3 +108,8 @@ previews.total = 5039;
 assert.match(reviews.overview(previews,'',{}).overall,/공개 미리보기 후기 3건/);
 assert.match(reviews.overview(previews,'',{}).counts,/5,039건/);
 console.log('동일 기장 추천과 부위별 상반된 후기 검증 통과');
+assert.equal(globalThis.FitBuddyFit.bestSize(lengthProduct,'XS · 160',{fit:'neat',garment:{waist:39}}),'S · 160');
+assert.equal(reviews.sizeMatches('XS','XS · 170'),false);
+assert.equal(reviews.sizeMatches('XS / 170','XS · 170'),true);
+assert.match(reviews.overview(previews,'XS · 170',{}).selected,/미리보기 후기 3건에서 구매 사이즈·기장을 확인하지 못했어/);
+console.log('추천 기장과 공개 후기 미확인 안내 검증 통과');

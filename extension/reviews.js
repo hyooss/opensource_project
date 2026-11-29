@@ -184,20 +184,22 @@
     const similar = comparable ? matching.filter(row => Number.isFinite(row.height) && Number.isFinite(row.weight) &&
       Math.abs(row.height - profile.height) <= 5 && Math.abs(row.weight - profile.weight) <= 5) : [];
     const general = matching.length ? matching : overall;
+    const preview = overall.preview && overall.length && !matching.length
+      ? `공개 미리보기 후기 ${overall.length}건에서 ${size.includes(' · ') ? '구매 사이즈·기장' : '구매 사이즈'}을 확인하지 못했어.` : '';
     return {
       similar: similar.length ? `${size} · ${similar.length}건. ${summarize(similar)}` :
         !size ? '사이즈를 고르면 해당 구매 후기를 비교해.' :
         !comparable ? '키와 몸무게를 저장하면 비교할 수 있어.' :
-        !matching.length ? '구매 사이즈가 확인되는 후기가 없어.' :
+        !matching.length ? preview || '조회한 후기에서 해당 구매 사이즈를 확인하지 못했어.' :
         `${size} 구매 후기에서 비슷한 키·몸무게를 확인한 사례가 없어.`,
       counts: [
         Number.isSafeInteger(overall.total ?? rows.total) ? `상품 전체 후기 ${(overall.total ?? rows.total).toLocaleString('ko-KR')}건` : '',
         Number.isSafeInteger(rows.sizeTotal) ? `${size} 구매 후기 전체 ${rows.sizeTotal.toLocaleString('ko-KR')}건` : ''
       ].filter(Boolean).join(' · '),
       ai: overall.ai ?? rows.ai,
-      overall: overall.length ? `${overall.preview ? '공개 미리보기 후기' : '분석 표본'} ${overall.length}건. ${summarize(overall, false)}` : '읽을 수 있는 상품 후기가 없어.',
+      overall: overall.length ? `${overall.preview ? '공개 미리보기 후기' : '분석 표본'} ${overall.length}건. ${summarize(overall, false)}` : '현재 화면에서 공개 후기 본문을 불러오지 못했어.',
       selected: size ? matching.length ? `분석 표본 ${matching.length}건. ${summarize(matching)}` :
-        '이 구매 사이즈를 확인한 후기 표본이 없어.' : '사이즈를 고르면 해당 후기를 비교해.', 
+        preview || '조회한 후기에서 해당 구매 사이즈를 확인하지 못했어.' : '사이즈를 고르면 해당 후기를 비교해.',
       general: general.length ? `${matching.length ? size + ' 구매 후기' : '상품 전체'} · 분석 표본 ${general.length}건. ` +
         summarize(general) :
         '현재 화면에서 읽을 수 있는 후기가 없어.'
