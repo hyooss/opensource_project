@@ -14,7 +14,7 @@
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
     <style>
-      :host{all:initial;position:fixed;inset:auto 24px 24px auto;z-index:2147483647;color:#202634;font:15px/1.5 system-ui,sans-serif}
+      :host{all:initial;position:fixed;inset:auto var(--dock-right,24px) var(--dock-bottom,24px) auto;z-index:2147483647;color:#202634;font:15px/1.5 system-ui,sans-serif}
       *{box-sizing:border-box}[hidden]{display:none!important}
       .widget{width:min(380px,calc(100vw - 48px));display:grid;gap:10px;justify-items:end}
       .card,.speech{width:100%;background:#fff;border:1px solid #dddbea;border-radius:20px;padding:16px;box-shadow:0 12px 35px #24204030;overflow-wrap:anywhere}
@@ -74,13 +74,15 @@
       .sizes button[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
       .hint{display:block;color:#514466;font-size:12px;margin-top:5px}
       .card-mark{position:fixed;pointer-events:none;border:3px solid #845bc7;border-radius:8px;box-shadow:0 0 0 4px #e6d7ffa0}
+      .product-title:empty{display:none}.clear-card{float:right;padding:2px 6px;font-size:11px;margin:0 0 3px 5px}
+      .body-preview{width:100%;height:148px;object-fit:contain;background:#f8f5fc;border-radius:12px}
       .product-title{display:block;font-weight:750;margin-bottom:5px}.evidence{margin:7px 0 0;padding-left:17px;font-size:12px;color:#514466}
       .overlay{position:fixed;inset:0;background:#24184944;cursor:crosshair;touch-action:none}
       .selection{position:absolute;border:2px solid #ac82ff;background:#a282ff33;pointer-events:none}
       .instruction{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:#25203c;color:white;padding:9px 15px;border-radius:99px;pointer-events:none}
     </style>
     <section class="widget" aria-label="핏버디" hidden>
-      <div class="speech" role="status" hidden><strong class="product-title"></strong><span class="message"></span><ul class="evidence"></ul><small class="hint source"></small></div>
+      <div class="speech" role="status" hidden><button type="button" class="clear-card" hidden>선택 해제</button><strong class="product-title"></strong><span class="message"></span><ul class="evidence"></ul><small class="hint source"></small></div>
       <div class="sizes" aria-label="핏을 확인할 사이즈"></div>
       <form class="card" hidden>
         <strong>내 체형과 캐릭터</strong>
@@ -90,7 +92,7 @@
         </div>
         <fieldset>
           <legend>나와 닮은 3D 체형</legend>
-          <div class="body-edit"><div class="body-models"></div><div class="body-measures"></div></div>
+          <div class="body-edit"><div><canvas class="body-preview" width="180" height="200" aria-label="선택한 전체 체형"></canvas><div class="body-models"></div></div><div class="body-measures"></div></div>
           <button type="button" class="rotate">45° 돌려 보기</button>
           <small class="hint body-caption"></small>
           <small class="hint">키와 몸무게로 비율을 바꾼 예시 모델이야. 실제 신체 치수는 직접 확인해줘.</small>
@@ -172,6 +174,7 @@
   }
 
   function show(message, source = '', result = null) {
+    first('.clear-card').hidden = !selectedCard;
     first('.product-title').textContent = message && selectedCard ? selectedCard.title : '';
     first('.message').textContent = message;
     first('.source').textContent = source;
@@ -191,6 +194,7 @@
     }));
     evidence.hidden = !lines.length;
     speech.hidden = !message;
+    positionMark();
   }
 
   async function answer(explicit) {
@@ -213,7 +217,7 @@
       if (explicit) show('비교할 수 있는 부위가 없어. 내 체형 또는 기준 옷 치수와 상품 실측을 확인해줘.', '', result);
       return;
     }
-    if (!explicit && !result.matches) return;
+    if (!explicit && (!result.matches || result.missing.length)) return;
     const source = current.demo ? '예시 데이터' : '무신사 상품 실측';
     const fallback = fit.fitSummary(size, result);
     show(fallback, source, result);
@@ -235,6 +239,16 @@
     mark.hidden = !rect || rect.bottom <= 0 || rect.top >= innerHeight || !overlay.hidden;
     if (!mark.hidden) Object.assign(mark.style, { left: rect.left + 'px', top: rect.top + 'px',
       width: rect.width + 'px', height: rect.height + 'px' });
+    let right = 24, bottom = 24;
+    if (rect && !mark.hidden && form.hidden) {
+      const panelWidth = widget.getBoundingClientRect().width;
+      if (innerWidth - rect.right > panelWidth + 28) right = innerWidth - rect.right - panelWidth - 12;
+      else if (rect.left > panelWidth + 28) right = innerWidth - rect.left + 12;
+      if (right !== 24) bottom = Math.max(24, Math.min(innerHeight - widget.offsetHeight - 12,
+        innerHeight - rect.bottom));
+    }
+    host.style.setProperty('--dock-right', right + 'px');
+    host.style.setProperty('--dock-bottom', bottom + 'px');
   }
 
   function refresh() {
@@ -253,7 +267,7 @@
       signature = '';
       show('');
     }
-    const detail = selectedCard ? null : catalog.read();
+    const detail = selectedCard ? null : catalog.read(productData);
     const siteSize = detail?.selected ?? '';
     if (siteSize !== lastSiteSize) {
       manualSize = '';
@@ -285,6 +299,7 @@
         button.setAttribute('aria-pressed', String(size === active));
         button.addEventListener('click', () => {
           manualSize = size;
+          if (selectedCard) inspected = true;
           // A size change on an explicitly picked item remains an explicit question.
           refresh();
         });
@@ -371,7 +386,6 @@
   });
   pick.addEventListener('click', () => {
     revision++;
-    fetchSequence++;
     show('');
     overlay.hidden = false;
     positionMark();
@@ -388,6 +402,8 @@
       event.preventDefault();
       event.stopPropagation();
       stopSelection();
+      signature = '';
+      refresh();
     }
   }, true);
   function bounds(event) {
@@ -428,6 +444,16 @@
   });
   overlay.addEventListener('pointercancel', stopSelection);
   document.addEventListener('change', refresh);
+  first('.clear-card').addEventListener('click', () => {
+    if (selectedCard) automaticSeen.add(selectedCard.id);
+    fetchSequence++;
+    selectedCard = null;
+    productData = null;
+    manualSize = '';
+    inspected = false;
+    signature = '';
+    refresh();
+  });
   window.addEventListener('scroll', positionMark, { passive: true });
   window.addEventListener('resize', positionMark);
   setInterval(refresh, 650);

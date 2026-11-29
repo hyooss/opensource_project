@@ -132,6 +132,7 @@
   function bind(form) {
     const get = name => form.elements.namedItem(name);
     const group = form.querySelector('.body-models');
+    const previewCanvas = form.querySelector('.body-preview');
     const caption = form.querySelector('.body-caption');
     const measurements = form.querySelector('.body-measures');
     const garment = form.querySelector('.garment-measures');
@@ -233,6 +234,8 @@
       avatar(form.querySelector('.avatar-preview'), profile);
       const colors = { skin: palette.skin[profile.skin], shirt: palette.outfit[profile.outfit],
         pants: '#57536f', shoe: '#3b374c' };
+      render(previewCanvas, valid ? height : 170, valid ? weight : 65,
+        profile.body || 'balanced', rotation, colors, profile.measures, activeMeasure);
       for (const label of group.children) {
         const input = label.querySelector('input');
         label.classList.toggle('selected', input.checked);
@@ -275,7 +278,7 @@
     }
     form.addEventListener('input', refresh);
     form.querySelector('.rotate').addEventListener('click', () => { rotation += Math.PI / 4; refresh(); });
-    group.addEventListener('pointerdown', event => {
+    form.querySelector('.body-edit').addEventListener('pointerdown', event => {
       if (event.button === 0 && event.target.tagName === 'CANVAS') {
         drag = { start: event.clientX, angle: rotation };
       }

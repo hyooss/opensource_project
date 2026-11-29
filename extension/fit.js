@@ -70,10 +70,11 @@
 
   function fitSummary(size, result) {
     const parts = result.facts.map(({ label, offset, key }) => {
-      if (!offset) return label + '는 조건에 맞아';
+      const subject = label + ((label.charCodeAt(label.length - 1) - 0xac00) % 28 ? '은' : '는');
+      if (!offset) return subject + ' 조건에 맞아';
       const length = fields[key][1] === 'length';
-      return label + (length ? (offset < 0 ? '는 짧을 수 있어' : '는 길 수 있어') :
-        (offset < 0 ? '는 타이트할 수 있어' : '는 여유가 클 수 있어'));
+      return subject + (length ? (offset < 0 ? ' 짧을 수 있어' : ' 길 수 있어') :
+        (offset < 0 ? ' 타이트할 수 있어' : ' 여유가 클 수 있어'));
     });
     const alt = result.alternative;
     return `${result.matches ? '이거 입고 싶어! ' : ''}${size} 사이즈 · ${parts.join(', ')}.` +

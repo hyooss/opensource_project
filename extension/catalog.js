@@ -77,7 +77,7 @@
     return { category: null, sizes: new Map() };
   }
 
-  function read() {
+  function read(fallback) {
     const demo = isDemo();
     if (!demo && !isMusinsa()) return null;
     const id = demo ? 'demo:' + location.search : getId(location.href);
@@ -87,7 +87,7 @@
     const result = readTable(root);
     return { ...result, id, demo, title: normalize(root.querySelector('[data-title], h1')?.textContent) ||
       normalize(document.querySelector('meta[property="og:title"]')?.content) || document.title,
-      selected: demo ? root.querySelector('[data-size]')?.value : siteSelection(result.sizes) };
+      selected: demo ? root.querySelector('[data-size]')?.value : siteSelection(result.sizes.size ? result.sizes : fallback?.sizes ?? result.sizes) };
   }
 
   function siteSelection(sizes) {
@@ -111,8 +111,17 @@
     const root = document.querySelector('main') ?? document;
     return [...root.querySelectorAll('a[href*="/products/"],a[href*="/app/goods/"]')]
       .filter(link => getId(link.href) && link.querySelector('img'))
-      .map(link => ({ id: getId(link.href), element: link,
-        title: normalize(link.querySelector('img')?.alt || link.getAttribute('aria-label') || link.textContent) || '선택한 상품' }))
+      .map(link => {
+        const id = getId(link.href);
+        let element = link;
+        for (let ancestor = link.parentElement, depth = 0; ancestor && depth < 4; ancestor = ancestor.parentElement, depth++) {
+          const links = [...ancestor.querySelectorAll('a[href*="/products/"],a[href*="/app/goods/"]')];
+          if (!links.length || links.some(other => getId(other.href) !== id)) break;
+          if (links.length > 1) element = ancestor;
+        }
+        return { id, element,
+          title: normalize(link.querySelector('img')?.alt || link.getAttribute('aria-label') || link.textContent) || '선택한 상품' };
+      })
       .filter(card => {
         const rect = card.element.getBoundingClientRect();
         return rect.width >= 65 && rect.height >= 70 && rect.top < innerHeight && rect.bottom > 0;
