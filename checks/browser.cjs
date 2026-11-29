@@ -52,14 +52,29 @@ async function run() {
   try {
     await call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
     await open('slim');
-    await evaluate(`
-      ${shadow('.settings')}.click();
+    await evaluate(`${shadow('.settings')}.click()`);
+    const canvas = shadow('.body-choice canvas');
+    await until(() => evaluate(`${canvas}.getContext('2d').getImageData(0,0,140,160).data.some((v,i)=>i%4===3&&v>0)`));
+    const initial = await evaluate(`${canvas}.toDataURL()`);
+    await evaluate(`(() => {
       const form = ${shadow('form')};
+      form.elements.height.value = '181';
+      form.elements.weight.value = '83';
+      form.elements.weight.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await until(async () => (await evaluate(`${canvas}.toDataURL()`)) !== initial);
+    const adjusted = await evaluate(`${canvas}.toDataURL()`);
+    await evaluate(`${shadow('.rotate')}.click()`);
+    await until(async () => (await evaluate(`${canvas}.toDataURL()`)) !== adjusted);
+    await evaluate(`(() => {
+      const form = ${shadow('form')};
+      form.elements.body.value = 'shoulder';
       form.elements.reference.value = '47';
       form.elements.fit.value = 'relaxed';
-      form.elements.avatar.value = '👨🏽';
+      form.elements.style.value = 'wavy';
+      form.elements.glasses.checked = true;
       form.requestSubmit();
-    `);
+    })()`);
     assert.equal(await message(), '');
     const [x, y] = await evaluate(`(() => {
       const r = document.querySelector('[data-product-image]').getBoundingClientRect();
@@ -74,7 +89,11 @@ async function run() {
     assert.match(await message(), /상품 사진을 네모로/);
     await open('roomy');
     await until(async () => /이거 입고 싶어!.*2cm 넓어/.test(await message()));
-    assert.equal(await evaluate(`${shadow('.avatar')}.textContent`), '👨🏽');
+    assert.equal(await evaluate(`${shadow('.floating-avatar')}.dataset.hair`), 'wavy');
+    assert.equal(await evaluate(`${shadow('.floating-avatar')}.hasAttribute('data-glasses')`), true);
+    assert.deepEqual(await evaluate(`(() => { const form = ${shadow('form')};
+      return [form.elements.height.valueAsNumber, form.elements.weight.valueAsNumber, form.elements.body.value];
+    })()`), [181, 83, 'shoulder']);
     await evaluate(`document.querySelector('[data-size]').value = '';
       document.querySelector('[data-size]').dispatchEvent(new Event('change', { bubbles: true }));`);
     assert.equal(await message(), '');

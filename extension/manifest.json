@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
   "name": "핏버디 · 내 옷 친구",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "무신사 상품의 실측을 살펴보고 내 취향에 맞는 핏을 알려주는 캐릭터",
   "permissions": ["storage"],
   "host_permissions": ["http://127.0.0.1:4173/*"],
   "background": { "service_worker": "worker.js" },
   "content_scripts": [{
     "matches": ["https://www.musinsa.com/*", "https://musinsa.com/*", "http://localhost/*", "http://127.0.0.1/*"],
-    "js": ["fit.js", "catalog.js", "app.js"],
+    "js": ["fit.js", "catalog.js", "body.js", "app.js"],
     "run_at": "document_idle"
   }]
 }

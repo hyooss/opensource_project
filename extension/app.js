@@ -1,6 +1,7 @@
 (() => {
   const catalog = globalThis.FitBuddyCatalog;
   const fit = globalThis.FitBuddyFit;
+  const body = globalThis.FitBuddyBody;
   const runtime = globalThis.chrome?.runtime;
   const storage = runtime?.id && chrome.storage?.local;
   // The extension owns the overlay when it is installed on the demo page.
@@ -15,16 +16,43 @@
     <style>
       :host{all:initial;position:fixed;inset:auto 24px 24px auto;z-index:2147483647;color:#202634;font:15px/1.5 system-ui,sans-serif}
       *{box-sizing:border-box}[hidden]{display:none!important}
-      .widget{width:min(345px,calc(100vw - 48px));display:grid;gap:10px;justify-items:end}
+      .widget{width:min(380px,calc(100vw - 48px));display:grid;gap:10px;justify-items:end}
       .card,.speech{width:100%;background:#fff;border:1px solid #dddbea;border-radius:20px;padding:16px;box-shadow:0 12px 35px #24204030;overflow-wrap:anywhere}
       .speech{background:#f5efff;border-color:#d7c8f5} .card strong{display:block;margin-bottom:8px}
       button,input,select{font:inherit} button{cursor:pointer;border:1px solid #dcd6ef;border-radius:10px;background:#fff;color:#25203c;padding:7px 11px}
       button:hover{background:#eee7ff} button:focus-visible{outline:3px solid #7951d6;outline-offset:2px}
       .primary{background:#633cbb;color:white;border-color:#633cbb}.primary:hover{background:#4f289e}
       .controls{display:flex;align-items:center;gap:8px;padding:6px;background:white;border-radius:28px;box-shadow:0 8px 25px #24184940}
-      .avatar{font-size:31px;line-height:1.25;padding:4px;border-radius:50%;background:#e9deff;animation:float 3s ease-in-out infinite}
+      .avatar{position:relative;display:inline-block;flex:none;width:43px;height:43px;overflow:hidden;border-radius:50%;background:#eee5ff;animation:float 3s ease-in-out infinite}
       @keyframes float{50%{transform:translateY(-4px)}}@media(prefers-reduced-motion:reduce){.avatar{animation:none}}
-      form label{display:grid;gap:3px;margin:8px 0} input,select{width:100%;padding:6px;border:1px solid #c9c5d4;border-radius:8px;background:white;color:#202634}
+      .avatar i{position:absolute;display:block}
+      .portrait-hair{inset:6px 10px 13px;background:var(--hair);border-radius:48% 48% 35% 35%}
+      [data-hair=long] .portrait-hair{bottom:4px;left:8px;right:8px}
+      [data-hair=wavy] .portrait-hair{inset:5px 8px 9px;border-radius:40% 58% 35% 35%;box-shadow:2px 1px 0 var(--hair),-2px 2px 0 var(--hair)}
+      .portrait-face{inset:12px 12px 12px;background:var(--skin);border-radius:40% 42% 49% 49%}
+      .portrait-bangs{top:8px;left:12px;width:18px;height:8px;background:var(--hair);border-radius:80% 55% 65% 25%;transform:rotate(-13deg)}
+      [data-hair=long] .portrait-bangs{transform:rotate(13deg)}
+      .portrait-eyes{top:21px;left:16px;width:2px;height:2px;background:#33223a;border-radius:50%;box-shadow:9px 0 #33223a}
+      .portrait-mouth{top:25px;left:20px;width:5px;height:3px;border-bottom:1px solid #663a42;border-radius:50%}
+      .portrait-shirt{top:30px;left:9px;width:25px;height:15px;background:var(--outfit);border-radius:55% 55% 0 0}
+      .portrait-glasses{display:none!important;top:19px;left:13px;width:8px;height:6px;border:1px solid #402a48;border-radius:2px}
+      .portrait-glasses+ .portrait-glasses{left:22px}
+      [data-glasses] .portrait-glasses{display:block!important}
+      form{max-height:min(72vh,730px);overflow:auto;overscroll-behavior:contain}
+      form label{display:grid;gap:3px;margin:6px 0} input,select{width:100%;padding:6px;border:1px solid #c9c5d4;border-radius:8px;background:white;color:#202634}
+      .profile-grid,.body-models{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}
+      fieldset{padding:8px 0;margin:8px 0 0;border:0;border-top:1px solid #e5dfed;min-width:0}
+      legend{font-weight:650;padding:0 5px 0 0}
+      .body-choice{position:relative;text-align:center;justify-items:center;align-content:start;background:#f8f5fc;border:1px solid #e9e1f2;border-radius:12px;padding:4px;cursor:pointer;font-size:12px}
+      .body-choice.selected{background:#efe6ff;border-color:#845bc7}
+      .body-choice:focus-within{outline:2px solid #845bc7}
+      .body-choice input{position:absolute;top:3px;left:3px;width:auto;accent-color:#633cbb}
+      .body-choice canvas{max-width:100%;height:100px;object-fit:contain;cursor:grab;touch-action:pan-y}
+      .rotate{font-size:12px;padding:3px 7px}
+      .body-caption{min-height:1.2em;color:#514466}
+      .avatar-tools{display:flex;align-items:center;justify-content:space-between}
+      label.check{display:flex;align-items:center;gap:8px} .check input{width:auto}
+      .avatar-preview{animation:none}
       .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px}.sizes:empty{display:none}
       .sizes button[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
       .hint{display:block;color:#514466;font-size:12px;margin-top:5px}
@@ -36,13 +64,39 @@
       <div class="speech" role="status" hidden><span class="message"></span><small class="hint"></small></div>
       <div class="sizes" aria-label="핏을 확인할 사이즈"></div>
       <form class="card" hidden>
-        <strong>내 핏 프로필</strong>
-        <label>편하게 입는 상의 어깨너비 (cm)<input name="reference" type="number" min="20" max="100" step="0.1" required></label>
-        <label>선호 핏<select name="fit"><option value="neat">기본핏</option><option value="relaxed">여유핏</option><option value="oversized">오버핏</option></select></label>
-        <label>내 캐릭터<select name="avatar"><option>👩🏻</option><option>👩🏽</option><option>👨🏻</option><option>👨🏽</option><option>🧑🏻‍🦱</option><option>🧑🏽‍🦱</option><option>🧑🏻‍🦰</option></select></label>
-        <button type="submit" class="primary">저장</button>
+        <strong>내 체형과 캐릭터</strong>
+        <div class="profile-grid">
+          <label>키 (cm)<input name="height" type="number" min="100" max="230" step="0.1" placeholder="170" required></label>
+          <label>몸무게 (kg)<input name="weight" type="number" min="25" max="250" step="0.1" placeholder="65" required></label>
+        </div>
+        <fieldset>
+          <legend>나와 닮은 3D 체형</legend>
+          <div class="body-models"></div>
+          <button type="button" class="rotate">45° 돌려 보기</button>
+          <small class="hint body-caption"></small>
+          <small class="hint">키와 몸무게로 비율을 바꾼 예시 모델이야. 실제 신체 치수는 직접 확인해줘.</small>
+        </fieldset>
+        <fieldset>
+          <legend>캐릭터 꾸미기</legend>
+          <div class="avatar-tools"><span class="avatar avatar-preview" aria-label="캐릭터 미리보기" role="img"></span>
+            <label class="check"><input name="glasses" type="checkbox"> 안경</label>
+          </div>
+          <div class="profile-grid">
+            <label>머리 모양<select name="style"><option value="short">짧은 머리</option><option value="long">긴 머리</option><option value="wavy">곱슬 머리</option></select></label>
+            <label>머리색<select name="hair"><option value="dark">검정</option><option value="brown">갈색</option><option value="amber">구리색</option></select></label>
+            <label>피부톤<select name="skin"><option value="light">밝은 톤</option><option value="tan">중간 톤</option><option value="deep">짙은 톤</option></select></label>
+            <label>상의 색<select name="outfit"><option value="lilac">라일락</option><option value="mint">민트</option><option value="navy">네이비</option></select></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>상품 핏 비교</legend>
+          <label>편하게 입는 상의 어깨너비 (cm)<input name="reference" type="number" min="20" max="100" step="0.1" placeholder="예: 47"></label>
+          <label>선호 핏<select name="fit"><option value="neat">기본핏</option><option value="relaxed">여유핏</option><option value="oversized">오버핏</option></select></label>
+          <small class="hint">추천을 받으려면 평소 편하게 입는 상의의 어깨너비를 입력해줘.</small>
+        </fieldset>
+        <button type="submit" class="primary">프로필 저장</button>
       </form>
-      <div class="controls"><span class="avatar" aria-hidden="true"></span><button type="button" class="pick primary">상품 선택</button><button type="button" class="settings" aria-expanded="false">내 핏</button></div>
+      <div class="controls"><span class="avatar floating-avatar" aria-hidden="true"></span><button type="button" class="pick primary">상품 선택</button><button type="button" class="settings" aria-expanded="false">내 체형</button></div>
     </section>
     <div class="overlay" hidden><span class="instruction">상품 사진을 네모로 감싸줘 · Esc 취소</span><div class="selection" hidden></div></div>`;
   const first = selector => shadow.querySelector(selector);
@@ -54,7 +108,11 @@
   const box = first('.selection');
   const pick = first('.pick');
   const sizes = first('.sizes');
-  const defaults = { reference: null, fit: 'relaxed', avatar: '👩🏻' };
+  const portrait = '<i class="portrait-hair"></i><i class="portrait-face"></i><i class="portrait-bangs"></i><i class="portrait-eyes"></i><i class="portrait-mouth"></i><i class="portrait-shirt"></i><i class="portrait-glasses"></i><i class="portrait-glasses"></i>';
+  first('.floating-avatar').innerHTML = portrait;
+  first('.avatar-preview').innerHTML = portrait;
+  const editor = body.bind(form);
+  const defaults = { ...body.defaults, height: null, weight: null, reference: null, fit: 'relaxed' };
   let profile = defaults;
   let current = null;
   let manualSize = '';
@@ -79,8 +137,8 @@
   function syncProfile() {
     form.elements.reference.value = profile.reference ?? '';
     form.elements.fit.value = profile.fit;
-    form.elements.avatar.value = profile.avatar;
-    first('.avatar').textContent = profile.avatar;
+    editor.load(profile);
+    body.avatar(first('.floating-avatar'), profile);
   }
 
   function show(message, source = '') {
@@ -100,6 +158,7 @@
       if (explicit) {
         form.hidden = false;
         settings.setAttribute('aria-expanded', 'true');
+        form.elements.reference.focus();
         show('편하게 입는 상의의 어깨너비를 먼저 입력해줘.');
       }
       return;
@@ -184,8 +243,11 @@
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    profile = { reference: form.elements.reference.valueAsNumber, fit: form.elements.fit.value,
-      avatar: form.elements.avatar.value };
+    const values = editor.values();
+    if (!body.validMetrics(values.height, values.weight)) return;
+    const reference = form.elements.reference.valueAsNumber;
+    profile = { ...values, reference: Number.isFinite(reference) ? reference : null,
+      fit: form.elements.fit.value };
     syncProfile();
     form.hidden = true;
     settings.setAttribute('aria-expanded', 'false');
@@ -204,7 +266,7 @@
   settings.addEventListener('click', () => {
     form.hidden = !form.hidden;
     settings.setAttribute('aria-expanded', String(!form.hidden));
-    if (!form.hidden) form.elements.reference.focus();
+    if (!form.hidden) form.elements.height.focus();
   });
   pick.addEventListener('click', () => {
     revision++;
