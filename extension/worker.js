@@ -12,7 +12,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 });
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-let renderedLookup = null;
+const renderedLookups = new Map();
 
 async function renderedMeasurements(message) {
   const url = new URL(message.url);
@@ -22,9 +22,11 @@ async function renderedMeasurements(message) {
   if (url.protocol !== 'https:' || !hosts.includes(url.hostname) || url.port ||
       !/^\d{1,12}$/.test(message.id) || url.pathname.replace(/\/$/, '') !== prefix + message.id) return null;
   const key = message.site + ':' + message.id;
-  if (renderedLookup) return renderedLookup.key === key ? renderedLookup.result : null;
+  if (renderedLookups.has(key)) return renderedLookups.get(key);
+  const target = new URL(url.origin + prefix + message.id);
+  if (message.site === 'zigzag') target.searchParams.set('tab', 'size');
   const result = (async () => {
-    const tab = await chrome.tabs.create({ url: url.origin + prefix + message.id, active: false });
+    const tab = await chrome.tabs.create({ url: target.href, active: false });
     let metadata = null;
     try {
       for (let i = 0; i < 12; i++) {
@@ -40,8 +42,8 @@ async function renderedMeasurements(message) {
       await chrome.tabs.remove(tab.id).catch(() => {});
     }
   })();
-  renderedLookup = { key, result };
-  try { return await result; } finally { renderedLookup = null; }
+  renderedLookups.set(key, result);
+  try { return await result; } finally { renderedLookups.delete(key); }
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {

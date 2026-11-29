@@ -79,6 +79,19 @@
     return { ...current, alternative: alternatives[0] };
   }
 
+  function bestSize(product, active, profile) {
+    if (!product) return '';
+    const variant = sizeParts(active).variant;
+    const candidates = [...product.sizes].map(([label, row]) => ({
+      label, ...compare(row, product.category, profile)
+    })).filter(candidate => candidate.facts.length);
+    const sameLength = variant ? candidates.filter(candidate => sizeParts(candidate.label).variant === variant) : [];
+    const pool = sameLength.length ? sameLength : candidates;
+    pool.sort((a, b) => b.facts.length - a.facts.length || a.score - b.score ||
+      Number(b.label === active) - Number(a.label === active));
+    return pool[0]?.label ?? '';
+  }
+
   function fitSummary(size, result) {
     const alt = result.alternative;
     const opening = result.matches ? `이거 입고 싶어! ${size} 사이즈가 원하는 핏에 가까워 보여.`
@@ -104,5 +117,5 @@
       (goodLength ? ` ${goodLength.label} 길이는 괜찮아 보여.` : '');
   }
 
-  globalThis.FitBuddyFit = { evaluate, dialogue, fits, ranges, fields, categoryFields, compare, recommend, fitSummary, sizeParts };
+  globalThis.FitBuddyFit = { evaluate, dialogue, fits, ranges, fields, categoryFields, compare, recommend, fitSummary, sizeParts, bestSize };
 })();

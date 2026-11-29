@@ -177,19 +177,29 @@
         return rect.width >= Math.max(28, bounds.width * .42) && rect.height >= 28;
       });
     };
-    const selector = 'a[href*="/products/"],a[href*="/app/goods/"],a[href*="/goods/"]';
-    const found = [...root.querySelectorAll(selector)]
-      .filter(link => stores.reference(link.href)?.site === siteName() && (link.querySelector(media) || link.textContent.trim() || link.getAttribute('aria-label')))
-      .map(link => {
-        const ref = stores.reference(link.href);
+    const selector = 'a[href], [data-href], [data-url], [data-product-url], [data-product-id], [data-product-no], [data-goods-no]';
+    const direct = node => {
+      const route = ['href','data-href','data-url','data-product-url']
+        .map(name => node.getAttribute(name)).filter(Boolean)
+        .map(value => stores.reference(value)).find(ref => ref?.site === siteName());
+      if (route) return route;
+      if (!['zigzag', 'ably'].includes(siteName())) return null;
+      const id = node.getAttribute('data-product-id') ?? node.getAttribute('data-product-no') ?? node.getAttribute('data-goods-no');
+      if (!/^\d{1,12}$/.test(id ?? '')) return null;
+      return stores.reference(siteName() === 'zigzag' ? '/catalog/products/' + id : '/goods/' + id);
+    };
+    const refs = new Map([...root.querySelectorAll(selector)].map(node => [node, direct(node)])
+      .filter(([, ref]) => ref));
+    const found = [...refs].filter(([node]) => node.querySelector(media) || node.textContent.trim() || node.getAttribute('aria-label'))
+      .map(([link, ref]) => {
         const { id } = ref;
         let element = link;
         const box = link.getBoundingClientRect();
         const visual = link.querySelector(media);
         if ((box.width < 28 || box.height < 28) && visual) element = visual;
         for (let ancestor = link.parentElement, depth = 0; ancestor && depth < 4; ancestor = ancestor.parentElement, depth++) {
-          const links = [...ancestor.querySelectorAll(selector)];
-          if (!links.length || links.some(other => getId(other.href) !== id)) break;
+          const links = [...ancestor.querySelectorAll(selector)].map(node => refs.get(node)).filter(Boolean);
+          if (links.some(other => other.id !== id)) break;
           const visual = productMedia(ancestor);
           const text = normalize(ancestor.textContent);
           const rect = ancestor.getBoundingClientRect();
@@ -203,7 +213,7 @@
           title: normalize(link.getAttribute('aria-label') || link.textContent || element.querySelector('img')?.alt) || '선택한 상품' };
       })
     for (const dialog of root.querySelectorAll('[role="dialog"],dialog[open]')) {
-      const links = [...dialog.querySelectorAll(selector)].map(link => stores.reference(link.href))
+      const links = [...dialog.querySelectorAll(selector)].map(node => refs.get(node))
         .filter(ref => ref?.site === siteName());
       const ids = new Set(links.map(ref => ref.id));
       if (ids.size !== 1) continue;
