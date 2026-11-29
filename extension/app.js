@@ -6,7 +6,7 @@
   const storage = runtime?.id && chrome.storage?.local;
   // The extension owns the overlay when it is installed on the demo page.
   if (!runtime?.id && !document.body.hasAttribute('data-standalone')) return;
-  if (!catalog.read() && !location.hostname.endsWith('musinsa.com')) return;
+  if (!catalog.read() && !catalog.isMusinsa()) return;
 
   if (document.querySelector('fit-buddy')) return;
   const host = document.createElement('fit-buddy');
@@ -56,12 +56,14 @@
       .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px}.sizes:empty{display:none}
       .sizes button[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
       .hint{display:block;color:#514466;font-size:12px;margin-top:5px}
+      .card-mark{position:fixed;pointer-events:none;border:3px solid #845bc7;border-radius:8px;box-shadow:0 0 0 4px #e6d7ffa0}
+      .product-title{display:block;font-weight:750;margin-bottom:5px}.evidence{margin:7px 0 0;padding-left:17px;font-size:12px;color:#514466}
       .overlay{position:fixed;inset:0;background:#24184944;cursor:crosshair;touch-action:none}
       .selection{position:absolute;border:2px solid #ac82ff;background:#a282ff33;pointer-events:none}
       .instruction{position:absolute;top:16px;left:50%;transform:translateX(-50%);background:#25203c;color:white;padding:9px 15px;border-radius:99px;pointer-events:none}
     </style>
     <section class="widget" aria-label="핏버디" hidden>
-      <div class="speech" role="status" hidden><span class="message"></span><small class="hint"></small></div>
+      <div class="speech" role="status" hidden><strong class="product-title"></strong><span class="message"></span><ul class="evidence"></ul><small class="hint source"></small></div>
       <div class="sizes" aria-label="핏을 확인할 사이즈"></div>
       <form class="card" hidden>
         <strong>내 체형과 캐릭터</strong>
@@ -98,6 +100,7 @@
       </form>
       <div class="controls"><span class="avatar floating-avatar" aria-hidden="true"></span><button type="button" class="pick primary">상품 선택</button><button type="button" class="settings" aria-expanded="false">내 체형</button></div>
     </section>
+    <div class="card-mark" hidden></div>
     <div class="overlay" hidden><span class="instruction">상품 사진을 네모로 감싸줘 · Esc 취소</span><div class="selection" hidden></div></div>`;
   const first = selector => shadow.querySelector(selector);
   const widget = first('.widget');
@@ -122,7 +125,14 @@
   let renderedSizes = '';
   let revision = 0;
   let pointer = null;
-  let awaitingSize = false;
+  let inspected = false;
+  let selectedCard = null;
+  let productData = null;
+  let fetchSequence = 0;
+  let automaticBusy = false;
+  let automaticSeen = new Set();
+  let detailRequested = '';
+  const mark = first('.card-mark');
 
   async function load() {
     try {
@@ -141,104 +151,175 @@
     body.avatar(first('.floating-avatar'), profile);
   }
 
-  function show(message, source = '') {
+  function show(message, source = '', result = null) {
+    first('.product-title').textContent = message && selectedCard ? selectedCard.title : '';
     first('.message').textContent = message;
-    first('.hint').textContent = source;
-    first('.hint').hidden = !source;
+    first('.source').textContent = source;
+    first('.source').hidden = !source;
+    const evidence = first('.evidence');
+    const lines = result?.facts.map(fact => {
+      const origin = fact.useGarment ? '기준 옷' : '내 몸';
+      const measured = fact.doubled ? `${fact.raw} × 2 = ${fact.measured}` : fact.measured;
+      const gap = fact.delta > 0 ? '+' + fact.delta : fact.delta;
+      return `${fact.label} · ${origin} ${fact.base}cm / 상품 ${measured}cm (${gap}cm, ${fact.unit})`;
+    }) ?? [];
+    if (result?.missing.length) lines.push('상품 실측 없음 · ' + result.missing.join(', '));
+    evidence.replaceChildren(...lines.map(line => {
+      const item = document.createElement('li');
+      item.textContent = line;
+      return item;
+    }));
+    evidence.hidden = !lines.length;
     speech.hidden = !message;
   }
 
   async function answer(explicit) {
     const responseId = ++revision;
-    if (!current) return;
-    const size = manualSize || current.selected;
-    const shoulder = current.sizes.get(size);
-    const source = current.demo ? '예시 데이터' : '상품 페이지 실측';
-    if (!Number.isFinite(profile.reference)) {
-      if (explicit) {
-        form.hidden = false;
-        settings.setAttribute('aria-expanded', 'true');
-        form.elements.reference.focus();
-        show('편하게 입는 상의의 어깨너비를 먼저 입력해줘.');
-      }
+    if (!current || (selectedCard && !productData)) {
+      if (explicit && !selectedCard) show('상품 사진을 네모로 감싸줘.');
       return;
     }
+    const size = manualSize || current.selected;
     if (!current.sizes.size) {
-      if (explicit) show('어깨 실측을 확인할 수 없어. 상품 페이지에서 사이즈 안내를 열어줘.');
+      if (explicit) show('이 상품의 실측을 확인할 수 없어.');
       return;
     }
     if (!size) {
-      if (explicit) {
-        awaitingSize = true;
-        show('어떤 사이즈를 볼까? 아래에서 사이즈를 골라줘.');
-      }
+      if (explicit) show('어떤 사이즈를 볼까? 아래에서 골라줘.');
       return;
     }
-    const result = fit.evaluate(profile.reference, shoulder, profile.fit);
-    if (!result) {
-      if (explicit) show('이 사이즈의 어깨 실측을 확인할 수 없어.');
+    const result = fit.recommend(current, size, profile);
+    if (!result.facts.length) {
+      if (explicit) show('비교할 수 있는 부위가 없어. 내 체형 또는 기준 옷 치수와 상품 실측을 확인해줘.', '', result);
       return;
     }
     if (!explicit && !result.matches) return;
-    const facts = { size, fit: profile.fit, reference: profile.reference, shoulder, ...result };
-    show(fit.dialogue(facts), source);
+    const source = current.demo ? '예시 데이터' : '무신사 상품 실측';
+    const fallback = fit.fitSummary(size, result);
+    show(fallback, source, result);
     if (location.protocol === 'file:') return;
+    // Gemini receives only evaluated clothing facts, with no height, weight or raw body data.
+    const facts = { size, fit: profile.fit, summary: fallback };
     try {
       const response = runtime?.id
         ? await runtime.sendMessage({ type: 'fit-dialogue', facts })
         : await fetch('/api/dialogue', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(facts), signal: AbortSignal.timeout(4500) }).then(result => result.json());
-      if (revision === responseId && response?.text) {
-        show(response.text, `${source} · Gemini`);
-      }
-    } catch { /* The comparison remains available when Gemini is offline. */ }
+            body: JSON.stringify(facts), signal: AbortSignal.timeout(4500) }).then(value => value.json());
+      if (revision === responseId && response?.text) show(response.text, `${source} · Gemini`, result);
+    } catch { /* The comparison stays visible. */ }
+  }
+
+  function positionMark() {
+    const element = selectedCard?.element;
+    const rect = element?.isConnected && element.getBoundingClientRect();
+    mark.hidden = !rect || rect.bottom <= 0 || rect.top >= innerHeight || !overlay.hidden;
+    if (!mark.hidden) Object.assign(mark.style, { left: rect.left + 'px', top: rect.top + 'px',
+      width: rect.width + 'px', height: rect.height + 'px' });
   }
 
   function refresh() {
-    current = catalog.read();
-    widget.hidden = !current;
-    if (!current) {
+    const page = location.pathname + location.search;
+    if (page !== lastPath) {
+      lastPath = page;
+      selectedCard = null;
+      productData = null;
+      manualSize = '';
+      inspected = false;
+      lastSiteSize = '';
+      automaticSeen = new Set();
+      detailRequested = '';
+      fetchSequence++;
       revision++;
       signature = '';
-      lastPath = '';
-      awaitingSize = false;
       show('');
-      if (!overlay.hidden) stopSelection();
-      return;
     }
-    if (location.pathname !== lastPath || current.selected !== lastSiteSize) {
+    const detail = selectedCard ? null : catalog.read();
+    const siteSize = detail?.selected ?? '';
+    if (siteSize !== lastSiteSize) {
       manualSize = '';
-      awaitingSize = false;
-      lastPath = location.pathname;
-      lastSiteSize = current.selected;
+      lastSiteSize = siteSize;
     }
-    const active = manualSize || current.selected;
-    const sizeKey = JSON.stringify([[...current.sizes.keys()], active]);
+    if (detail && !detail.demo && !detail.sizes.size && detailRequested !== detail.id) {
+      detailRequested = detail.id;
+      const requestedPage = lastPath;
+      catalog.lookup(detail.id).then(data => {
+        if (lastPath !== requestedPage || !data?.sizes.size) return;
+        productData = data;
+        refresh();
+      });
+    }
+    current = selectedCard
+      ? { id: selectedCard.id, selected: '', ...productData, sizes: productData?.sizes ?? new Map() }
+      : detail && { ...detail, ...(detail.sizes.size ? null : productData) };
+    widget.hidden = !current && !catalog.isMusinsa();
+    positionMark();
+    const active = manualSize || siteSize;
+    const labels = [...(current?.sizes.keys() ?? [])];
+    const sizeKey = JSON.stringify([labels, active]);
     if (sizeKey !== renderedSizes) {
       renderedSizes = sizeKey;
-      sizes.replaceChildren(...[...current.sizes.keys()].map(size => {
+      sizes.replaceChildren(...labels.map(size => {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = size;
         button.setAttribute('aria-pressed', String(size === active));
         button.addEventListener('click', () => {
-          const explicit = awaitingSize;
-          awaitingSize = false;
           manualSize = size;
+          // A size change on an explicitly picked item remains an explicit question.
           refresh();
-          if (explicit) answer(true);
         });
         return button;
       }));
     }
-    const key = JSON.stringify([lastPath, current.title, active, [...current.sizes],
-      profile.reference, profile.fit]);
+    const key = JSON.stringify([current?.id, active, [...(current?.sizes ?? [])],
+      profile.reference, profile.fit, profile.measures, profile.garment, inspected]);
     if (key === signature) return;
     signature = key;
     revision++;
     show('');
-    if (!overlay.hidden) return;
-    answer(false);
+    if (overlay.hidden) answer(inspected);
+  }
+
+  async function chooseCard(card) {
+    const sequence = ++fetchSequence;
+    selectedCard = card;
+    productData = null;
+    manualSize = '';
+    inspected = true;
+    refresh();
+    show('실측을 확인하고 있어…');
+    const result = await catalog.lookup(card.id);
+    if (sequence !== fetchSequence || card.id !== selectedCard?.id) return;
+    productData = result ?? { sizes: new Map() };
+    manualSize = productData.sizes.keys().next().value ?? '';
+    signature = '';
+    refresh();
+  }
+
+  async function scanVisibleCard() {
+    const hasMeasures = Number.isFinite(profile.reference) ||
+      Object.values(profile.measures ?? {}).some(Number.isFinite) ||
+      Object.values(profile.garment ?? {}).some(Number.isFinite);
+    if (!hasMeasures || automaticBusy || automaticSeen.size >= 6 || current || !form.hidden || !overlay.hidden) return;
+    const card = catalog.cards().find(candidate => !automaticSeen.has(candidate.id));
+    if (!card) return;
+    const sequence = fetchSequence;
+    automaticSeen.add(card.id);
+    automaticBusy = true;
+    try {
+      const data = await catalog.lookup(card.id);
+      if (!data || sequence !== fetchSequence || selectedCard || current || !overlay.hidden || !form.hidden ||
+          !catalog.cards().some(candidate => candidate.id === card.id)) return;
+      const matching = [...data.sizes].find(([, row]) => {
+        const result = fit.compare(row, data.category, profile);
+        return result.matches && result.facts.length >= 2 && !result.missing.length;
+      });
+      if (!matching) return;
+      selectedCard = card;
+      productData = data;
+      manualSize = matching[0];
+      refresh();
+    } finally { automaticBusy = false; }
   }
 
   form.addEventListener('submit', async event => {
@@ -270,15 +351,17 @@
   });
   pick.addEventListener('click', () => {
     revision++;
-    awaitingSize = false;
+    fetchSequence++;
     show('');
     overlay.hidden = false;
+    positionMark();
   });
   function stopSelection() {
     pointer = null;
     overlay.hidden = true;
     box.hidden = true;
     pick.focus({ preventScroll: true });
+    positionMark();
   }
   window.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !overlay.hidden) {
@@ -311,14 +394,23 @@
     const area = bounds(event);
     refresh();
     stopSelection();
-    if (current && area.width >= 14 && area.height >= 14 && catalog.imageMatch(current, area)) {
-      answer(true);
-    } else {
-      show('상품 사진을 네모로 감싸줘.');
+    if (area.width >= 14 && area.height >= 14) {
+      const card = catalog.cardAt(area);
+      if (card) { chooseCard(card); return; }
+      if (current && !selectedCard && catalog.imageMatch(current, area)) {
+        inspected = true;
+        signature = '';
+        refresh();
+        return;
+      }
     }
+    show('상품 사진 한 장을 네모로 감싸줘.');
   });
   overlay.addEventListener('pointercancel', stopSelection);
   document.addEventListener('change', refresh);
+  window.addEventListener('scroll', positionMark, { passive: true });
+  window.addEventListener('resize', positionMark);
   setInterval(refresh, 650);
+  setInterval(scanVisibleCard, 2600);
   load();
 })();
