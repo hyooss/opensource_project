@@ -19,7 +19,7 @@
       .widget{width:min(380px,calc(100vw - 48px));display:grid;gap:10px;justify-items:end}
       .card,.speech{width:100%;background:#fff;border:1px solid #dddbea;border-radius:20px;padding:16px;box-shadow:0 12px 35px #24204030;overflow-wrap:anywhere}
       .speech{background:#f5efff;border-color:#d7c8f5;max-height:min(48vh,430px);overflow:auto;overscroll-behavior:contain}
-      .review-counts{font-weight:650;margin-bottom:5px}.review-ai{color:#5733a1;display:inline-block;margin-top:5px}
+      .review-counts{font-weight:650;margin-bottom:5px}
       @media(max-width:600px){:host{inset:auto 10px 10px auto}.widget{width:min(330px,calc(100vw - 20px));gap:6px}
       .speech{max-height:40vh;padding:10px}.sizes{max-height:74px;overflow:auto}.sizes button{padding:4px 8px}.controls{gap:5px}} .card strong{display:block;margin-bottom:8px}
       button,input,select{font:inherit} button{cursor:pointer;border:1px solid #dcd6ef;border-radius:10px;background:#fff;color:#25203c;padding:7px 11px}
@@ -72,7 +72,7 @@
       .review-panel{border-top:1px solid #dcd2ec;margin-top:9px;padding-top:7px;font-size:12px;color:#453755}
       .review-panel p{margin:3px 0}.review-panel strong{display:block}
       .product-link{display:inline-block;margin-top:7px;font-size:13px;color:#5733a1}
-      .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px}.sizes:empty{display:none}
+      .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;max-height:120px;overflow:auto}.sizes:empty{display:none}
       .sizes button[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
       .hint{display:block;color:#514466;font-size:12px;margin-top:5px}
       .card-mark{position:fixed;pointer-events:none;border:3px solid #845bc7;border-radius:8px;box-shadow:0 0 0 4px #e6d7ffa0}
@@ -167,6 +167,7 @@
   const reviews = globalThis.FitBuddyReviews;
   let reviewKey = '';
   let activeReviews = null;
+  let overallReviews = null;
   const reviewPanel = first('.review-panel');
 
   async function load() {
@@ -199,7 +200,12 @@
       const gap = fact.delta > 0 ? '+' + fact.delta : fact.delta;
       return `${fact.label} · ${origin} ${fact.base}cm / 상품 ${measured}cm (${gap}cm, ${fact.unit})`;
     }) ?? [];
-    if (result?.missing.length) lines.push('상품 실측 없음 · ' + result.missing.join(', '));
+    const row = current?.sizes.get(manualSize || current.selected);
+    for (const [key, value] of Object.entries(row?.unverified ?? {})) {
+      lines.push(`${fit.fields[key][0]} ${value}cm · 단면/둘레 표기가 없어 판정 보류`);
+    }
+    const missing = result?.missing.filter(label => !Object.keys(row?.unverified ?? {}).some(key => fit.fields[key][0] === label));
+    if (missing?.length) lines.push('상품 실측 없음 · ' + missing.join(', '));
     evidence.replaceChildren(...lines.map(line => {
       const item = document.createElement('li');
       item.textContent = line;
@@ -223,7 +229,16 @@
     }
     const product = current;
     const reviewId = product.id + ':' + size;
-    if (product.site === 'musinsa' && activeReviews?.id !== reviewId) {
+    if (product.site === 'musinsa' && overallReviews?.id !== product.id) {
+      const state = { id: product.id, rows: null };
+      overallReviews = state;
+      reviews.fetchMusinsa(product).then(rows => {
+        if (overallReviews !== state) return;
+        state.rows = rows;
+        updateReviews();
+      });
+    }
+    if (size && product.site === 'musinsa' && activeReviews?.id !== reviewId) {
       const state = { id: reviewId, rows: null };
       activeReviews = state;
       reviews.fetchMusinsa(product, size).then(rows => {
@@ -238,8 +253,13 @@
     if (remote?.total !== undefined) rows.total = remote.total;
     if (remote?.sizeTotal !== undefined) rows.sizeTotal = remote.sizeTotal;
     if (remote?.ai) rows.ai = remote.ai;
-    const result = remote === null && !rows.length ? { similar: '공개 후기를 불러오는 중이야.', general: '공개 후기를 불러오는 중이야.' } :
-      reviews.overview(rows, size, profile);
+    const overall = product.site === 'musinsa' && overallReviews?.id === product.id ? overallReviews.rows : visible;
+    const result = reviews.overview(rows, size, profile, overall ?? visible);
+    if (remote === null) {
+      result.similar = '선택한 사이즈의 공개 후기를 불러오는 중이야.';
+      result.selected = result.similar;
+    }
+    if (overall === null) result.overall = '상품 전체 후기 표본을 불러오는 중이야.';
     const key = JSON.stringify([current.id, size, result]);
     if (key === reviewKey) return;
     reviewKey = key;
@@ -250,21 +270,28 @@
       counts.textContent = result.counts;
       reviewPanel.append(counts);
     }
-    for (const [heading, detail] of [['나와 비슷한 체형의 후기', result.similar], ['핏버디가 확인한 후기', result.general]]) {
+    if (result.ai) {
+      const heading = document.createElement('strong');
+      heading.textContent = '무신사 AI 요약 · 상품 전체 의견';
+      reviewPanel.append(heading);
+      for (const [label, text] of [['좋았던 점', result.ai.positive], ['참고할 점', result.ai.negative]]) {
+        if (!text) continue;
+        const line = document.createElement('p');
+        const sentences = text.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
+        line.textContent = label + ' · ' + sentences.slice(0, 240);
+        reviewPanel.append(line);
+      }
+    }
+    for (const [heading, detail] of [
+      ['핏버디 · 상품 전체 요약', result.overall],
+      ['핏버디 · 선택한 사이즈 후기', result.selected],
+      ['나와 비슷한 체형의 후기', result.similar]
+    ]) {
       const line = document.createElement('p');
       const title = document.createElement('strong');
       title.textContent = heading;
       line.append(title, detail);
       reviewPanel.append(line);
-    }
-    if (result.ai) {
-      const link = document.createElement('a');
-      link.className = 'review-ai';
-      link.href = result.ai;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.textContent = '무신사 AI 요약 보기';
-      reviewPanel.append(link);
     }
     reviewPanel.hidden = false;
   }
@@ -337,6 +364,7 @@
       automaticSeen = new Set();
       detailRequested = '';
       activeReviews = null;
+      overallReviews = null;
       fetchSequence++;
       revision++;
       signature = '';

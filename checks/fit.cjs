@@ -69,3 +69,21 @@ selected.sizeTotal = 2959;
 const checked = reviews.overview(selected,'L',{height:160,weight:50});
 assert.match(checked.counts,/상품 전체 후기 9,125건.*L 구매 후기 전체 2,959건/);
 assert.match(checked.general,/분석 표본 1건/);
+
+assert.equal(stores.cremaUrl('https://fit6.cre.ma/black-up.kr/fit/products/32835/combined_fit_product?use-google-translate-button=1'),
+  'https://fit6.cre.ma/black-up.kr/fit/products/32835/combined_fit_product');
+assert.equal(stores.cremaUrl('https://fit100.cre.ma/shop.kr/fit/products/123/combined_fit_product'),
+  'https://fit100.cre.ma/shop.kr/fit/products/123/combined_fit_product');
+assert.equal(stores.cremaUrl('https://fit6.cre.ma.example.com/shop.kr/fit/products/123/combined_fit_product'), '');
+assert.equal(stores.cremaUrl('https://fit6.cre.ma/other'), '');
+const inline = stores.inlineRows('봄/가을\nM\n허리33.5/힙50/허벅지31/밑위31/총장(숏)97(기본)101(롱)105\n기모/융기모\nM\n허리34.5/힙50/허벅지32/밑위31.5/총장(숏)97(기본)101(롱)105');
+const layered = globalThis.FitBuddyCatalog.packaging(inline);
+const m = layered.sizes.get('M · 기모/융기모 · 기본');
+assert.equal(layered.sizes.size, 6);
+assert.equal(m.bottomLength.cm, 101);
+assert.equal(m.waist, undefined);
+assert.equal(m.unverified.waist, 34.5);
+const scoped = reviews.overview(selected,'L',{height:160,weight:50},sample);
+assert.match(scoped.overall,/분석 표본 3건/);
+assert.match(scoped.selected,/분석 표본 1건/);
+console.log('CREMA 주소 검증, 기장 옵션과 단면·둘레 판정 보류 통과');

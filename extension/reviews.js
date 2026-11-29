@@ -40,7 +40,7 @@
       const end = lines.findIndex((line, i) => i > start && /^(함께 코디한 상품|상품정보)$/.test(line));
       if (end < 0) return [];
       const chunks = lines.slice(start + 1, end).join('\n').split(/(?:^|\n)(?:만족해요|아쉬워요)\n/).slice(1);
-      return chunks.map(chunk => record(chunk.replace(/^(?:BEST\n)?/, '').replace(/\n전체보기[\s\S]*$/, ''))).filter(Boolean).slice(0, 12);
+      return chunks.map(chunk => record(chunk.replace(/^(?:BEST\n)?/, '').replace(/\n전체보기[\s\S]*$/, ''))).filter(Boolean).slice(0, 100);
     }
     return [];
   }
@@ -97,11 +97,21 @@
       const options = filter.value?.filterOption;
       const match = /사이즈|size/i.test(options?.firstName ?? '') && options.firstOptions?.find(item =>
         typeof item.name === 'string' && item.name.trim().toUpperCase() === size.toUpperCase());
-      const params = { ...common, page: '0', pageSize: '20', sort: 'up_cnt_desc' };
-      if (match) params.option1List = match.name;
-      const data = await endpoint('view/list', params).catch(() => null);
-      const entries = Array.isArray(data?.list) ? data.list : [];
-      const rows = entries.slice(0, 20).map(row => {
+      const pageSize = 20;
+      const query = { ...common, pageSize: String(pageSize), sort: 'up_cnt_desc' };
+      if (match) query.option1List = match.name;
+      const first = await endpoint('view/list', { ...query, page: '0' }).catch(() => null);
+      const count = reviewCount(first?.total);
+      const pageCount = first?.list?.length === pageSize ? Math.min(5, Math.ceil((count ?? 100) / pageSize)) : 1;
+      const later = await Promise.all(Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) =>
+        endpoint('view/list', { ...query, page: String(i + 1) }).catch(() => null)));
+      const unique = new Map();
+      for (const entry of [first, ...later].flatMap(data => Array.isArray(data?.list) ? data.list : [])) {
+        const key = entry.no ?? JSON.stringify([entry.goodsOption, entry.content]);
+        if (!unique.has(key)) unique.set(key, entry);
+      }
+      const entries = [...unique.values()].slice(0, 100);
+      const rows = entries.map(row => {
         const content = typeof row.content === 'string' ? row.content : '';
         const option = typeof row.goodsOption === 'string' ? row.goodsOption : '';
         const person = row.userProfileInfo;
@@ -109,10 +119,13 @@
           ? `${person.userHeight}cm ${person.userWeight}kg` : '';
         return record(content, option, publicBody);
       }).filter(Boolean);
-      rows.total = reviewCount(total.value) ?? (!match ? reviewCount(data?.total) : undefined);
-      if (match && entries.every(item => sizeMatches(item.goodsOption, size))) rows.sizeTotal = reviewCount(data?.total);
+      rows.total = reviewCount(total.value) ?? (!match ? count : undefined);
+      if (match && entries.every(item => sizeMatches(item.goodsOption, size))) rows.sizeTotal = count;
       const summary = ai.value?.sentimentSummary;
-      if (summary?.positive || summary?.negative) rows.ai = 'https://www.musinsa.com/review/goods/' + product.id;
+      if (summary?.positive || summary?.negative) rows.ai = {
+        positive: typeof summary.positive === 'string' ? summary.positive : '',
+        negative: typeof summary.negative === 'string' ? summary.negative : ''
+      };
       return rows;
     })().catch(() => []);
     requests.set(key, request);
@@ -122,9 +135,9 @@
 
   function sizeMatches(option, size) {
     if (typeof option !== 'string' || !option || !size) return false;
-    const [base, variant] = size.toUpperCase().split(' · ');
+    const [base, ...variants] = size.toUpperCase().split(' · ');
     const tokens = option.toUpperCase().split(/[^A-Z0-9가-힣]+/);
-    return (option.toUpperCase() === base || tokens.includes(base)) && (!variant || tokens.includes(variant));
+    return (option.toUpperCase() === base || tokens.includes(base)) && variants.every(variant => tokens.includes(variant));
   }
 
   function summarize(rows) {
@@ -135,12 +148,12 @@
     return ranked.map(([label, count]) => label + ' ' + count + '건').join(' · ') + '.';
   }
 
-  function overview(rows, size, profile) {
+  function overview(rows, size, profile, overall = rows) {
     const matching = rows.filter(row => sizeMatches(row.option, size));
     const comparable = Number.isFinite(profile.height) && Number.isFinite(profile.weight);
     const similar = comparable ? matching.filter(row => Number.isFinite(row.height) && Number.isFinite(row.weight) &&
       Math.abs(row.height - profile.height) <= 5 && Math.abs(row.weight - profile.weight) <= 5) : [];
-    const general = matching.length ? matching : rows;
+    const general = matching.length ? matching : overall;
     return {
       similar: similar.length ? `${size} · ${similar.length}건. ${summarize(similar)}` :
         !size ? '사이즈를 고르면 해당 구매 후기를 비교해.' :
@@ -148,10 +161,13 @@
         !matching.length ? '구매 사이즈가 확인되는 후기가 없어.' :
         `${size} 구매 후기에서 비슷한 키·몸무게를 확인한 사례가 없어.`,
       counts: [
-        Number.isSafeInteger(rows.total) ? `상품 전체 후기 ${rows.total.toLocaleString('ko-KR')}건` : '',
+        Number.isSafeInteger(overall.total ?? rows.total) ? `상품 전체 후기 ${(overall.total ?? rows.total).toLocaleString('ko-KR')}건` : '',
         Number.isSafeInteger(rows.sizeTotal) ? `${size} 구매 후기 전체 ${rows.sizeTotal.toLocaleString('ko-KR')}건` : ''
       ].filter(Boolean).join(' · '),
-      ai: rows.ai,
+      ai: overall.ai ?? rows.ai,
+      overall: overall.length ? `분석 표본 ${overall.length}건. ${summarize(overall)}` : '읽을 수 있는 상품 후기가 없어.',
+      selected: size ? matching.length ? `분석 표본 ${matching.length}건. ${summarize(matching)}` :
+        '이 구매 사이즈를 확인한 후기 표본이 없어.' : '사이즈를 고르면 해당 후기를 비교해.', 
       general: general.length ? `${matching.length ? size + ' 구매 후기' : '상품 전체'} · 분석 표본 ${general.length}건. ` +
         summarize(general) :
         '현재 화면에서 읽을 수 있는 후기가 없어.'

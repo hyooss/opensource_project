@@ -1,3 +1,5 @@
+importScripts('stores.js');
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || message?.type !== 'fit-dialogue') return;
   fetch('http://127.0.0.1:4173/api/dialogue', {
@@ -49,11 +51,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   }
   if (message?.type !== 'fit-crema') return;
-  let url;
-  try { url = new URL(message.url); } catch { return; }
-  if (url.origin !== 'https://fit1.cre.ma' ||
-      !/^\/[A-Za-z0-9.-]+\/fit\/products\/\d+\/combined_fit_product\/?$/.test(url.pathname)) return;
-  fetch(url.origin + url.pathname, {
+  const url = globalThis.FitBuddyStores.cremaUrl(message.url);
+  if (!url) return;
+  fetch(url, {
     credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(4500)
   }).then(async response => {
     if (!response.ok) return null;
