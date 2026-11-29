@@ -18,7 +18,10 @@
       *{box-sizing:border-box}[hidden]{display:none!important}
       .widget{width:min(380px,calc(100vw - 48px));display:grid;gap:10px;justify-items:end}
       .card,.speech{width:100%;background:#fff;border:1px solid #dddbea;border-radius:20px;padding:16px;box-shadow:0 12px 35px #24204030;overflow-wrap:anywhere}
-      .speech{background:#f5efff;border-color:#d7c8f5} .card strong{display:block;margin-bottom:8px}
+      .speech{background:#f5efff;border-color:#d7c8f5;max-height:min(48vh,430px);overflow:auto;overscroll-behavior:contain}
+      .review-counts{font-weight:650;margin-bottom:5px}.review-ai{color:#5733a1;display:inline-block;margin-top:5px}
+      @media(max-width:600px){:host{inset:auto 10px 10px auto}.widget{width:min(330px,calc(100vw - 20px));gap:6px}
+      .speech{max-height:40vh;padding:10px}.sizes{max-height:74px;overflow:auto}.sizes button{padding:4px 8px}.controls{gap:5px}} .card strong{display:block;margin-bottom:8px}
       button,input,select{font:inherit} button{cursor:pointer;border:1px solid #dcd6ef;border-radius:10px;background:#fff;color:#25203c;padding:7px 11px}
       button:hover{background:#eee7ff} button:focus-visible{outline:3px solid #7951d6;outline-offset:2px}
       .primary{background:#633cbb;color:white;border-color:#633cbb}.primary:hover{background:#4f289e}
@@ -219,29 +222,49 @@
       return;
     }
     const product = current;
-    if (product.site === 'musinsa' && activeReviews?.id !== product.id) {
-      const state = { id: product.id, rows: null };
+    const reviewId = product.id + ':' + size;
+    if (product.site === 'musinsa' && activeReviews?.id !== reviewId) {
+      const state = { id: reviewId, rows: null };
       activeReviews = state;
-      reviews.fetchMusinsa(product).then(rows => {
+      reviews.fetchMusinsa(product, size).then(rows => {
         if (activeReviews !== state) return;
         state.rows = rows;
         updateReviews();
       });
     }
-    const remote = product.site === 'musinsa' && activeReviews?.id === product.id ? activeReviews.rows : [];
-    const rows = remote?.length ? remote : catalog.visibleReviews(product);
+    const remote = product.site === 'musinsa' && activeReviews?.id === reviewId ? activeReviews.rows : [];
+    const visible = catalog.visibleReviews(product);
+    const rows = remote?.length ? remote : visible;
+    if (remote?.total !== undefined) rows.total = remote.total;
+    if (remote?.sizeTotal !== undefined) rows.sizeTotal = remote.sizeTotal;
+    if (remote?.ai) rows.ai = remote.ai;
     const result = remote === null && !rows.length ? { similar: '공개 후기를 불러오는 중이야.', general: '공개 후기를 불러오는 중이야.' } :
       reviews.overview(rows, size, profile);
     const key = JSON.stringify([current.id, size, result]);
     if (key === reviewKey) return;
     reviewKey = key;
     reviewPanel.replaceChildren();
+    if (result.counts) {
+      const counts = document.createElement('p');
+      counts.className = 'review-counts';
+      counts.textContent = result.counts;
+      reviewPanel.append(counts);
+    }
     for (const [heading, detail] of [['나와 비슷한 체형의 후기', result.similar], ['핏버디가 확인한 후기', result.general]]) {
       const line = document.createElement('p');
       const title = document.createElement('strong');
       title.textContent = heading;
       line.append(title, detail);
       reviewPanel.append(line);
+    }
+    if (result.ai) {
+      const link = document.createElement('a');
+      link.className = 'review-ai';
+      link.href = result.ai;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = '무신사 AI 요약 보기';
+      reviewPanel.append(link);
     }
     reviewPanel.hidden = false;
   }
@@ -254,7 +277,9 @@
     }
     const size = manualSize || current.selected;
     if (!current.sizes.size) {
-      if (explicit) show(selectedCard ? '이 목록에서 상품 실측을 불러오지 못했어. 상품 페이지에서 확인해줘.' : '이 상품의 실측을 확인할 수 없어.');
+      if (explicit) show(selectedCard
+        ? '상품은 찾았지만 미리보기에서 실측을 읽지 못했어. 상세에서 사이즈 안내를 확인해줘.'
+        : '이 상품의 실측을 확인할 수 없어. 상세에 보이는 실측표가 이미지이거나 읽을 수 없는 형식일 수 있어.');
       return;
     }
     if (!size) {
@@ -486,17 +511,23 @@
     const area = bounds(event);
     refresh();
     stopSelection();
-    if (area.width >= 14 && area.height >= 14) {
-      const card = catalog.cardAt(area);
+    {
+      const target = area.width < 10 || area.height < 10 ? {
+        left: event.clientX - 2, right: event.clientX + 2,
+        top: event.clientY - 2, bottom: event.clientY + 2, width: 4, height: 4
+      } : area;
+      const card = catalog.cardAt(target);
       if (card) { chooseCard(card); return; }
-      if (current && !selectedCard && catalog.imageMatch(current, area)) {
+      if (current && !selectedCard && catalog.imageMatch(current, target)) {
         inspected = true;
         signature = '';
         refresh();
         return;
       }
     }
-    show('상품 사진 한 장을 네모로 감싸줘.');
+    show(catalog.getId(location.href) || current?.demo
+      ? '상품 사진 한 장을 네모로 감싸줘.'
+      : '선택한 영역에서 상품 링크를 찾지 못했어. 카드 한 장을 눌러줘.');
   });
   overlay.addEventListener('pointercancel', stopSelection);
   document.addEventListener('change', refresh);
