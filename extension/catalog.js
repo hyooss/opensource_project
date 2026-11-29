@@ -1,5 +1,5 @@
 (() => {
-  const sizePattern = /^(?:[2-6]?XS|S|M|L|[2-6]?XL|X{2,5}L|FREE|F|ONE(?: SIZE)?|\d{1,3}(?:\(\d+\))?|[SM L]\/\d{2,3}|[가-힣]{1,3})$/i;
+  const sizePattern = /^(?:[2-6]?XS|S|M|L|[2-6]?XL|X{2,5}L|FREE|F|ONE(?: SIZE)?|\d{1,3}(?:\(\d+\))?|[SML]\/\d{2,3}|[가-힣]{1,3})$/i;
   const normalize = value => String(value ?? '').trim().replace(/\s+/g, ' ');
   const isShoulder = value => /^(?:어깨(?:너비|넓이|단면|길이)?|shoulder(?:width)?)(?:\(?cm\)?)?$/i.test(value.replace(/[\s·]/g, ''));
   const isSize = value => sizePattern.test(value) && !/^(?:사이즈|실측|어깨|총장|가슴|소매|단면|길이|너비)$/.test(value);
@@ -36,7 +36,7 @@
 
   function read() {
     const demo = document.body?.hasAttribute('data-fit-demo') &&
-      ['localhost', '127.0.0.1'].includes(location.hostname);
+      (location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname));
     const live = ['www.musinsa.com', 'musinsa.com'].includes(location.hostname) &&
       /^\/(?:app\/goods|products)\/\d+\/?$/.test(location.pathname);
     if (!demo && !live) return null;

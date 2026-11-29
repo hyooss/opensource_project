@@ -123,6 +123,7 @@
     if (!explicit && !result.matches) return;
     const facts = { size, fit: profile.fit, reference: profile.reference, shoulder, ...result };
     show(fit.dialogue(facts), source);
+    if (location.protocol === 'file:') return;
     try {
       const response = runtime?.id
         ? await runtime.sendMessage({ type: 'fit-dialogue', facts })

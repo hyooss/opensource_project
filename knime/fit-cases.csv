@@ -1,0 +1,8 @@
+case,fit,reference_cm,size,shoulder_cm,expected
+slim,relaxed,47,M,44,different
+roomy,relaxed,47,M,49,match
+missing,relaxed,47,M,,unknown
+same,neat,47,M,47,match
+roomy_edge,relaxed,47,L,50,match
+size_up,oversized,47,L,51,match
+changed_profile,relaxed,50,M,49,different

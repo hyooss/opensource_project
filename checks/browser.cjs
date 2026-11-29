@@ -1,0 +1,99 @@
+const assert = require('node:assert/strict');
+const { setTimeout: delay } = require('node:timers/promises');
+const base = 'http://127.0.0.1:4173/demo/';
+const mode = process.argv.includes('--standalone') ? '' : '&mode=extension';
+
+async function run() {
+  const tabs = await fetch('http://127.0.0.1:9294/json/list').then(response => response.json());
+  const socket = new WebSocket(tabs.find(tab => tab.type === 'page').webSocketDebuggerUrl);
+  await new Promise(resolve => socket.addEventListener('open', resolve, { once: true }));
+  let id = 0;
+  const pending = new Map();
+  socket.addEventListener('message', ({ data }) => {
+    const response = JSON.parse(data);
+    const handler = pending.get(response.id);
+    if (!handler) return;
+    pending.delete(response.id);
+    if (response.error) handler.reject(response.error);
+    else handler.resolve(response.result);
+  });
+  const call = (method, params = {}) => new Promise((resolve, reject) => {
+    pending.set(++id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+  const evaluate = async expression => {
+    const result = await call('Runtime.evaluate', { expression, returnByValue: true });
+    if (result.exceptionDetails) throw Error(result.result.description);
+    return result.result.value;
+  };
+  const shadow = selector => `document.querySelector('fit-buddy')?.shadowRoot.querySelector(${JSON.stringify(selector)})`;
+  async function until(check) {
+    for (let attempt = 0; attempt < 60; attempt++) {
+      try { if (await check()) return; } catch (error) { if (!/context/i.test(String(error))) throw error; }
+      await delay(100);
+    }
+    throw Error('기대했던 화면 상태에 도달하지 못함');
+  }
+  async function open(item) {
+    await call('Page.navigate', { url: base + '?item=' + item + mode });
+    await until(() => evaluate(`location.search.includes('item=${item}') && ${shadow('.widget')}?.hidden === false`));
+  }
+  async function drag(x, y, endX, endY) {
+    for (const [type, xx, yy, buttons] of [
+      ['mousePressed', x, y, 1], ['mouseMoved', endX, endY, 1], ['mouseReleased', endX, endY, 0]
+    ]) {
+      await call('Input.dispatchMouseEvent', { type, x: xx, y: yy, button: 'left', buttons, clickCount: 1 });
+    }
+  }
+  const message = () => evaluate(`${shadow('.message')}.textContent`);
+  try {
+    await call('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+    await open('slim');
+    await evaluate(`
+      ${shadow('.settings')}.click();
+      const form = ${shadow('form')};
+      form.elements.reference.value = '47';
+      form.elements.fit.value = 'relaxed';
+      form.elements.avatar.value = '👨🏽';
+      form.requestSubmit();
+    `);
+    assert.equal(await message(), '');
+    const [x, y] = await evaluate(`(() => {
+      const r = document.querySelector('[data-product-image]').getBoundingClientRect();
+      return [r.left + 90, r.top + 90];
+    })()`);
+    const pick = () => evaluate(`${shadow('.pick')}.click()`);
+    await pick();
+    await drag(x, y, x + 160, y + 170);
+    assert.match(await message(), /3cm 좁아/);
+    await pick();
+    await drag(2, 720, 70, 780);
+    assert.match(await message(), /상품 사진을 네모로/);
+    await open('roomy');
+    await until(async () => /이거 입고 싶어!.*2cm 넓어/.test(await message()));
+    assert.equal(await evaluate(`${shadow('.avatar')}.textContent`), '👨🏽');
+    await evaluate(`document.querySelector('[data-size]').value = '';
+      document.querySelector('[data-size]').dispatchEvent(new Event('change', { bubbles: true }));`);
+    assert.equal(await message(), '');
+    await pick();
+    await drag(x + 160, y + 170, x, y);
+    assert.match(await message(), /어떤 사이즈/);
+    await evaluate(`${shadow('.sizes button:last-child')}.click()`);
+    assert.match(await message(), /L 사이즈.*4cm 넓어/);
+    await open('missing');
+    assert.equal(await message(), '');
+    await pick();
+    await drag(x, y, x + 160, y + 170);
+    assert.match(await message(), /어깨 실측을 확인할 수 없어/);
+    if (process.argv.includes('--live')) {
+      const result = await call('Page.navigate', { url: 'https://www.musinsa.com/products/3138641' });
+      console.log('Live navigation:', result.errorText || 'navigated');
+      await delay(2000);
+      console.log('Live page:', await evaluate('document.title + " / " + document.body.innerText.slice(0, 300)'));
+    }
+    console.log(mode ? 'Chrome MV3 extension checks passed' : 'Standalone demo checks passed');
+  } finally {
+    socket.close();
+  }
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });
