@@ -11,7 +11,7 @@ const files = new Map([
   ...['fit.js', 'stores.js', 'reviews.js', 'catalog.js', 'body.js', 'app.js'].map(file =>
     ['/extension/' + file, ['extension/' + file, 'text/javascript']])
 ]);
-const { fits } = globalThis.FitBuddyFit;
+const { fits, voices } = globalThis.FitBuddyFit;
 
 async function dialogue(request) {
   if (!process.env.GEMINI_API_KEY) return {};
@@ -20,31 +20,43 @@ async function dialogue(request) {
     body += chunk;
     if (body.length > 4096) return {};
   }
-  const { size, fit, summary } = JSON.parse(body);
+  const { size, fit, summary, voice } = JSON.parse(body);
   if (typeof size !== 'string' || !/^[A-Z0-9가-힣() /·-]{1,32}$/i.test(size) ||
       !Object.hasOwn(fits, fit) || typeof summary !== 'string' || summary.length > 360 ||
       !summary.includes(size + ' 사이즈')) return {};
+  const tone = Object.hasOwn(voices, voice) ? voices[voice] : voices.kind;
   const matches = summary.startsWith('이거 입고 싶어!');
   const alternative = !matches && summary.split(' 사이즈가 원하는 핏에 더 가까워 보여.')[0];
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' +
-    encodeURIComponent(model) + ':generateContent', {
-    method: 'POST', signal: AbortSignal.timeout(3600),
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-    body: JSON.stringify({ contents: [{ parts: [{ text:
-      `다음은 계산된 옷 핏 판정의 요약이야. 선호는 ${fits[fit]}이야. 의미와 사이즈를 유지하면서 한국어 반말로 짧게 다듬어. ` +
+  const models = process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] :
+    ['gemini-3.1-flash-lite', 'gemini-flash-lite-latest'];
+  const payload = JSON.stringify({ contents: [{ parts: [{ text:
+      `다음은 계산된 옷 핏 판정의 요약이야. 선호는 ${fits[fit]}이야. 의미와 사이즈를 유지하면서 한국어 반말로 짧게 다듬어. ${tone.prompt} ` +
       '타이트·여유·기장 판단을 뒤집지 말고, 대안이 있으면 그 사이즈를 그대로 말해. 새 사실이나 신체 평가를 추가하지 마. ' +
-      '좋은 핏이면 “이거 입고 싶어!”로 시작해. 요약: ' + summary
-    }] }], generationConfig: { maxOutputTokens: 200, thinkingConfig: { thinkingBudget: 0 } } })
-  });
-  if (!response.ok) return {};
-  const data = await response.json();
-  const text = data.candidates?.[0]?.content?.parts?.map(part => part.text).join('').trim();
-  if (!text || text.length > 320 || !text.includes(size) ||
-      matches !== text.startsWith('이거 입고 싶어!') ||
-      (!matches && text.includes('이거 입고 싶어')) ||
-      (alternative && alternative !== summary && !text.includes(alternative))) return {};
-  return { text };
+      '좋은 핏이면 “이거 입고 싶어!”로 시작해. 대사 한두 문장만 출력해. 요약: ' + summary
+    }] }], generationConfig: { maxOutputTokens: 200, thinkingConfig: { thinkingLevel: 'MINIMAL' } } });
+  for (const model of models) {
+    try {
+      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' +
+        encodeURIComponent(model) + ':generateContent', {
+        method: 'POST', signal: AbortSignal.timeout(6500),
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body: payload
+      });
+      if (!response.ok) {
+        console.warn(`Gemini ${model}: HTTP ${response.status}`);
+        continue;
+      }
+      const data = await response.json();
+      const text = data.candidates?.[0]?.content?.parts?.filter(part => !part.thought)
+        .map(part => part.text).join('').trim().replace(/^["“]|["”]$/g, '');
+      if (!text || text.length > 320 || !text.includes(size) ||
+          matches !== text.startsWith('이거 입고 싶어!') ||
+          (!matches && text.includes('이거 입고 싶어')) ||
+          (alternative && alternative !== summary && !text.includes(alternative))) continue;
+      return { text };
+    } catch (error) { console.warn(`Gemini ${model}: ${error.name}`); }
+  }
+  return {};
 }
 
 http.createServer(async (req, res) => {

@@ -6,7 +6,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(message.facts),
-    signal: AbortSignal.timeout(4500)
+    signal: AbortSignal.timeout(14000)
   }).then(response => response.json()).then(reply, () => reply({}));
   return true;
 });
@@ -68,11 +68,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 const zigzagReviewQuery = `
 query GetReviewSearchList($input: UxReviewSearchListInput!) {
   ux_review_search_list(input: $input) {
+    total_count
     has_next
     end_cursor
     component_list {
       ... on UxReviewListItem {
-        review { id contents product_info { option_detail_list { name value } } }
+        review { id product_id contents reviewer { body_text } product_info { option_detail_list { name value } } }
       }
     }
   }
@@ -116,43 +117,34 @@ async function zigzagReviewPage(id, endCursor) {
   return { meta, result, rows };
 }
 
-async function checkZigzagReviews(id) {
-  let phase = '첫 페이지';
-  try {
-    const first = await zigzagReviewPage(id, null);
-    if (first.error) return { ok: false, phase, page: first.meta, error: first.error };
-    if (!first.result.has_next || typeof first.result.end_cursor !== 'string' || !first.result.end_cursor) {
-      return { ok: false, phase, page: first.meta, error: `후기 ${first.rows.length}건을 읽었어. 다음 페이지가 없어.` };
+async function collectZigzagReviews(id) {
+  const rows = new Map();
+  const cursors = new Set();
+  let cursor = null;
+  let total;
+  for (let page = 0; page < 10 && rows.size < 100; page++) {
+    const response = await zigzagReviewPage(id, cursor).catch(() => null);
+    if (!response || response.error) break;
+    total = response.result.total_count;
+    for (const row of response.rows) {
+      if (String(row.product_id) !== id || !row.contents?.trim()) continue;
+      const options = row.product_info?.option_detail_list ?? [];
+      rows.set(String(row.id), { text: row.contents, body: row.reviewer?.body_text ?? '',
+        option: options.filter(item => /^(사이즈|기장|size|length)$/i.test(item.name?.trim()))
+          .map(item => item.value).join(' · ') });
     }
-    phase = '다음 페이지';
-    const second = await zigzagReviewPage(id, first.result.end_cursor);
-    if (second.error) return { ok: false, phase, page: second.meta, error: second.error };
-    const firstIds = new Set(first.rows.map(row => String(row.id)));
-    const newRows = new Map(second.rows.filter(row => !firstIds.has(String(row.id))).map(row => [String(row.id), row]));
-    if (!newRows.size) return { ok: false, phase, page: second.meta, error: '새 후기 ID를 확인하지 못했어.' };
-    const rows = [...newRows.values()];
-    return {
-      ok: true,
-      first: { ...first.meta, count: firstIds.size },
-      second: {
-        ...second.meta,
-        newCount: rows.length,
-        withText: rows.filter(row => typeof row.contents === 'string' && row.contents.trim()).length,
-        withOption: rows.filter(row => Array.isArray(row.product_info?.option_detail_list) &&
-          row.product_info.option_detail_list.some(item => /^(사이즈|기장|size|length)$/i.test(item?.name?.trim?.() ?? '') &&
-            typeof item.value === 'string' && item.value.trim())).length
-      }
-    };
-  } catch (error) {
-    return { ok: false, phase, error: error?.name === 'TimeoutError' ? '요청 시간이 초과됐어.' : '네트워크 요청에 실패했어.' };
+    cursor = response.result.end_cursor;
+    if (!response.result.has_next || !cursor || cursors.has(cursor)) break;
+    cursors.add(cursor);
   }
+  return { rows: [...rows.values()].slice(0, 100), total };
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || message?.type !== 'fit-zigzag-review-check') return;
+  if (sender.id !== chrome.runtime.id || message?.type !== 'fit-zigzag-reviews') return;
   const origin = typeof sender.url === 'string' ? URL.canParse(sender.url) && new URL(sender.url) : null;
   if (!origin || origin.protocol !== 'https:' || globalThis.FitBuddyStores.siteFor(origin.hostname) !== 'zigzag' ||
       typeof message.id !== 'string' || !/^\d{1,12}$/.test(message.id)) return;
-  checkZigzagReviews(message.id).then(reply);
+  collectZigzagReviews(message.id).then(reply, () => reply(null));
   return true;
 });

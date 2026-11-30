@@ -40,7 +40,12 @@
       const end = lines.findIndex((line, i) => i > start && /^(함께 코디한 상품|상품정보)$/.test(line));
       if (end < 0) return [];
       const chunks = lines.slice(start + 1, end).join('\n').split(/(?:^|\n)(?:만족해요|아쉬워요)\n/).slice(1);
-      return chunks.map(chunk => record(chunk.replace(/^(?:BEST\n)?/, '').replace(/\n전체보기[\s\S]*$/, ''))).filter(Boolean).slice(0, 100);
+      return chunks.map(chunk => {
+        const content = chunk.replace(/^(?:BEST\n)?/, '').replace(/\n전체보기[\s\S]*$/, '');
+        const option = content.match(/(?:^|\n)(?:구매\s*(?:옵션|사이즈)|선택\s*옵션)\s*[:：]?\s*([^\n]+)/)?.[1];
+        const body = content.match(/(?:^|\n)체형\s*정보\s*[:：]?\s*([^\n]+)/)?.[1];
+        return record(content, option, body);
+      }).filter(Boolean).slice(0, 100);
     }
     return [];
   }
@@ -140,7 +145,7 @@
     return (option.toUpperCase() === base || tokens.includes(base)) && variants.every(variant => tokens.includes(variant));
   }
 
-  const tight = /타이트|조이|조여|끼(?:어|고|는)|꽉|작아|좁/;
+  const tight = /타이트|조이|조여|끼(?:어|고|는)|당기|당겨|당겼|꽉|작아|좁/;
   const roomy = /넉넉|여유|널널|남아/;
   const comfortable = /편하|편해|편했|잘 맞|딱 맞/;
   const longer = /길어|길고|길었|깁니다|길다|길긴|끌려|수선/;
@@ -179,18 +184,21 @@
   }
 
   function overview(rows, size, profile, overall = rows) {
-    const matching = rows.filter(row => sizeMatches(row.option, size));
+    const matching = rows.filter(row => sizeMatches(row.option, size)).slice(0, 100);
     const comparable = Number.isFinite(profile.height) && Number.isFinite(profile.weight);
     const similar = comparable ? matching.filter(row => Number.isFinite(row.height) && Number.isFinite(row.weight) &&
       Math.abs(row.height - profile.height) <= 5 && Math.abs(row.weight - profile.weight) <= 5) : [];
     const general = matching.length ? matching : overall;
     const preview = overall.preview && overall.length && !matching.length
       ? `공개 미리보기 후기 ${overall.length}건에서 ${size.includes(' · ') ? '구매 사이즈·기장' : '구매 사이즈'}을 확인하지 못했어.` : '';
+    const missing = preview || (!rows.length ? '공개 후기 본문을 불러오지 못했어.' :
+      rows.some(row => row.option) ? '읽은 후기에서 선택한 구매 옵션을 찾지 못했어.' :
+        '읽은 후기에서 구매 옵션을 확인하지 못했어.');
     return {
       similar: similar.length ? `${size} · ${similar.length}건. ${summarize(similar)}` :
         !size ? '사이즈를 고르면 해당 구매 후기를 비교해.' :
         !comparable ? '키와 몸무게를 저장하면 비교할 수 있어.' :
-        !matching.length ? preview || '조회한 후기에서 해당 구매 사이즈를 확인하지 못했어.' :
+        !matching.length ? missing :
         `${size} 구매 후기에서 비슷한 키·몸무게를 확인한 사례가 없어.`,
       counts: [
         Number.isSafeInteger(overall.total ?? rows.total) ? `상품 전체 후기 ${(overall.total ?? rows.total).toLocaleString('ko-KR')}건` : '',
@@ -199,12 +207,12 @@
       ai: overall.ai ?? rows.ai,
       overall: overall.length ? `${overall.preview ? '공개 미리보기 후기' : '분석 표본'} ${overall.length}건. ${summarize(overall, false)}` : '현재 화면에서 공개 후기 본문을 불러오지 못했어.',
       selected: size ? matching.length ? `분석 표본 ${matching.length}건. ${summarize(matching)}` :
-        preview || '조회한 후기에서 해당 구매 사이즈를 확인하지 못했어.' : '사이즈를 고르면 해당 후기를 비교해.',
+        missing : '사이즈를 고르면 해당 후기를 비교해.',
       general: general.length ? `${matching.length ? size + ' 구매 후기' : '상품 전체'} · 분석 표본 ${general.length}건. ` +
         summarize(general) :
         '현재 화면에서 읽을 수 있는 후기가 없어.'
     };
   }
 
-  globalThis.FitBuddyReviews = { read, overview, sizeMatches, fetchMusinsa, sourceTotal };
+  globalThis.FitBuddyReviews = { read, record, overview, sizeMatches, fetchMusinsa, sourceTotal };
 })();

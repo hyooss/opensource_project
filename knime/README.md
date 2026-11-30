@@ -23,4 +23,4 @@ TRUE => "match"
 
 5. 두 번째 **Rule Engine**에서 `$expected$ = $actual$ => "PASS"`, `TRUE => "FAIL"`로 `verification` 열을 만든다. 각 사이즈에서 같은 부위끼리 비교해 65가 예시 바지의 허리와 허벅지 조건을 충족하는지 확인한다.
 
-JavaScript에서 동일 CSV의 예상 결과를 `node checks/fit.cjs`로 확인할 수 있다. KNIME에서 실행한 워크플로 파일이나 결과는 포함하지 않는다.
+[FitBuddy-KNIME.knwf](FitBuddy-KNIME.knwf)를 KNIME Analytics Platform에서 가져오면 입력 CSV가 함께 열린다. 전체 노드를 실행한 뒤 마지막 Rule Engine의 출력에서 `verification` 열을 확인한다. CSV Writer는 워크플로의 `data/fit-results.csv`에 결과를 저장한다. KNIME 5.4.4에서 실행한 [결과 CSV](fit-results.csv)의 10행이 모두 PASS였다. JavaScript 판정은 `node checks/fit.cjs`로 별도로 검증할 수 있다.

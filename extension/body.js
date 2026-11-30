@@ -163,6 +163,7 @@
 
     const tabs = form.querySelector('.avatar-tabs');
     const options = form.querySelector('.avatar-options');
+    const avatarPreview = form.querySelector('.avatar-preview');
     let tab = '얼굴';
     function renderChoices() {
       const profile = values();
@@ -174,7 +175,7 @@
           button.type = 'button';
           button.className = 'avatar-option';
           button.setAttribute('aria-pressed', String(profile[key] === value));
-          const preview = form.querySelector('.avatar-preview').cloneNode(true);
+          const preview = avatarPreview.cloneNode(true);
           preview.classList.remove('avatar-preview');
           preview.setAttribute('aria-hidden', 'true');
           avatar(preview, { ...profile, [key]: value });
@@ -184,9 +185,10 @@
           button.addEventListener('click', () => {
             if (key === 'glasses') get(key).checked = value;
             else get(key).value = value;
+            const index = [...options.children].indexOf(button);
             refresh();
             renderChoices();
-            options.querySelectorAll('button')[[...options.children].indexOf(button)]?.focus();
+            options.children[index]?.focus();
           });
           options.append(button);
         }
@@ -210,7 +212,7 @@
         ? `${height}cm · ${weight}kg 기준. 마우스로 돌리거나 회전 버튼을 눌러 비교해.`
         : '키와 몸무게를 입력하면 모델 비율이 반영돼.';
       const profile = values();
-      avatar(form.querySelector('.avatar-preview'), profile);
+      avatar(avatarPreview, profile);
       const colors = { skin: palette.skin[profile.skin], shirt: palette.outfit[profile.outfit],
         pants: '#57536f', shoe: '#3b374c' };
       render(previewCanvas, valid ? height : 170, valid ? weight : 65,

@@ -177,14 +177,14 @@
         return rect.width >= Math.max(28, bounds.width * .42) && rect.height >= 28;
       });
     };
-    const selector = 'a[href], [data-href], [data-url], [data-product-url], [data-product-id], [data-product-no], [data-goods-no]';
+    const selector = 'a[href], [data-href], [data-url], [data-product-url], [data-product-id], [data-product-no], [data-catalog-product-id], [data-goods-no]';
     const direct = node => {
       const route = ['href','data-href','data-url','data-product-url']
         .map(name => node.getAttribute(name)).filter(Boolean)
         .map(value => stores.reference(value)).find(ref => ref?.site === siteName());
       if (route) return route;
       if (!['zigzag', 'ably'].includes(siteName())) return null;
-      const id = node.getAttribute('data-product-id') ?? node.getAttribute('data-product-no') ?? node.getAttribute('data-goods-no');
+      const id = node.getAttribute('data-product-id') ?? node.getAttribute('data-catalog-product-id') ?? node.getAttribute('data-product-no') ?? node.getAttribute('data-goods-no');
       if (!/^\d{1,12}$/.test(id ?? '')) return null;
       return stores.reference(siteName() === 'zigzag' ? '/catalog/products/' + id : '/goods/' + id);
     };
@@ -203,10 +203,10 @@
           const visual = productMedia(ancestor);
           const text = normalize(ancestor.textContent);
           const rect = ancestor.getBoundingClientRect();
-          if (visual && text.length >= 5 && rect.width >= 28 && rect.height >= 28 &&
+          const mediaRect = visual?.getBoundingClientRect();
+          if (visual && mediaRect.width >= rect.width * .72 && text.length >= 5 && rect.width >= 28 && rect.height >= 28 &&
               rect.width <= innerWidth && rect.height < innerHeight * 1.6) {
             element = ancestor;
-            break;
           }
         }
         return { ...ref, element,
@@ -322,7 +322,9 @@
     const ref = stores.reference(location.href);
     const visible = ref && ref.id === product.id && ref.site === product.site;
     const reader = globalThis.FitBuddyReviews;
-    const rows = visible ? reader.read(document, ref.site) : [...(product.reviewRows ?? [])];
+    const live = visible ? reader.read(document, ref.site) : [];
+    const rows = [...new Map([...(product.reviewRows ?? []), ...live]
+      .map(row => [row.option + '\n' + row.text, row])).values()].slice(0, 100);
     if (product.site === 'ably') rows.preview = true;
     rows.total = (visible ? reader.sourceTotal(document, ref.site) : undefined) ?? product.totalReviews;
     return rows;

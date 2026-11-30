@@ -1,7 +1,7 @@
 (() => {
   const sites = {
     musinsa: { label: '무신사', hosts: ['www.musinsa.com', 'musinsa.com'], path: /^\/(?:app\/goods|products)\/(\d{1,10})\/?$/ },
-    zigzag: { label: '지그재그', hosts: ['zigzag.kr', 'www.zigzag.kr', 'store.zigzag.kr'], path: /^\/catalog\/products\/(\d{1,12})\/?$/ },
+    zigzag: { label: '지그재그', hosts: ['zigzag.kr', 'www.zigzag.kr', 'store.zigzag.kr'], path: /^\/(?:app\/)?catalog\/products\/(\d{1,12})\/?$/ },
     ably: { label: '에이블리', hosts: ['a-bly.com', 'www.a-bly.com', 'mobile.a-bly.com', 'm.a-bly.com'], path: /^\/goods\/(\d{1,12})\/?$/ }
   };
 
@@ -11,7 +11,7 @@
       const url = new URL(href, base);
       const site = siteFor(url.hostname);
       const id = site && url.protocol === 'https:' && url.pathname.match(sites[site].path)?.[1];
-      return id ? { id, site, url: (site === 'ably' ? 'https://mobile.a-bly.com' : url.origin) + url.pathname } : null;
+      return id ? { id, site, url: (site === 'ably' ? 'https://mobile.a-bly.com' : url.origin) + (site === 'zigzag' ? '/catalog/products/' + id : url.pathname) } : null;
     } catch { return null; }
   }
 

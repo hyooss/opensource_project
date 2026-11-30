@@ -117,5 +117,28 @@
       (goodLength ? ` ${goodLength.label} 길이는 괜찮아 보여.` : '');
   }
 
-  globalThis.FitBuddyFit = { evaluate, dialogue, fits, ranges, fields, categoryFields, compare, recommend, fitSummary, sizeParts, bestSize };
+  const voices = {
+    kind: { label: '다정', prompt: '따뜻하고 부드러운 친구처럼 말해.',
+      example: 'M은 허벅지가 살짝 타이트할 수 있어. 편하게 입고 싶으면 L이 더 잘 맞을 것 같아.' },
+    blunt: { label: '팩폭', prompt: '결론과 옷의 핏을 짧고 솔직하게 전해. 사람이나 체형을 평가하지 마.',
+      example: 'M은 허벅지 쪽이 타이트할 수 있어. 여유핏 원하면 L이야.' },
+    lively: { label: '발랄', prompt: '밝고 경쾌한 친구처럼 말해. 판단의 확실성을 과장하지 마.',
+      example: '오, 여유핏이면 L이야! M은 허벅지 쪽이 살짝 타이트할 수 있거든!' }
+  };
+
+  function voiceSummary(summary, voice) {
+    if (voice === 'blunt') return summary
+      .replace('사이즈가 원하는 핏에 가까워 보여.', '사이즈를 추천해.')
+      .replace('사이즈가 원하는 핏에 더 가까워 보여.', '사이즈가 더 맞는 선택이야.')
+      .replace('네가 원하는 핏과 조금 다를 수 있어.', '원하는 핏과 차이가 날 수 있어.');
+    if (voice === 'lively') {
+      const opening = '이거 입고 싶어!';
+      return summary.startsWith(opening)
+        ? opening + ' 오,' + summary.slice(opening.length)
+        : '오, ' + summary;
+    }
+    return summary;
+  }
+
+  globalThis.FitBuddyFit = { evaluate, dialogue, fits, ranges, fields, categoryFields, compare, recommend, fitSummary, voices, voiceSummary, sizeParts, bestSize };
 })();

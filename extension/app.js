@@ -25,9 +25,18 @@
       button,input,select{font:inherit} button{cursor:pointer;border:1px solid #dcd6ef;border-radius:10px;background:#fff;color:#25203c;padding:7px 11px}
       button:hover{background:#eee7ff} button:focus-visible{outline:3px solid #7951d6;outline-offset:2px}
       .primary{background:#633cbb;color:white;border-color:#633cbb}.primary:hover{background:#4f289e}
-      .review-check{max-width:100%;background:white;border-radius:14px;padding:8px;box-shadow:0 4px 16px #24184930}
-      .review-check p{font-size:12px;margin:5px 0 0;color:#453755}
-      .controls{display:flex;align-items:center;gap:8px;padding:6px;background:white;border-radius:28px;box-shadow:0 8px 25px #24184940}
+      .avatar-open{padding:0;border:0;border-radius:50%;height:43px;background:transparent}
+      .appearance[open]{position:fixed;inset:0;margin:auto;width:min(520px,calc(100vw - 20px));max-height:calc(100dvh - 20px);border:0;color:#202634;overflow:auto}
+      .appearance::backdrop{background:#24184966}
+      :host([data-appearance]) .avatar-stage{height:200px}
+      :host([data-appearance]) .avatar-stage .avatar{transform:scale(3.5)}
+      form .character-fields{display:none}
+      .voice-options{display:flex;flex-wrap:wrap;gap:8px}
+      .voice-options [aria-pressed=true]{background:#eee4ff;border-color:#633cbb}
+      .voice-example{margin:8px 0 0;color:#514466}
+      .appearance-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+      .controls{width:100%;display:flex;align-items:center;gap:8px;padding:6px;background:white;border-radius:28px;box-shadow:0 8px 25px #24184940}
+      .controls .pick,.controls .settings{flex:1;min-width:0;overflow-wrap:anywhere}
       .avatar{position:relative;display:inline-block;flex:none;width:43px;height:43px;overflow:hidden;border-radius:50%;background:#eee5ff;animation:float 3s ease-in-out infinite}
       @keyframes float{50%{transform:translateY(-4px)}}@media(prefers-reduced-motion:reduce){.avatar{animation:none}}
       .avatar i{position:absolute;display:block}
@@ -74,11 +83,11 @@
       .review-panel{border-top:1px solid #dcd2ec;margin-top:9px;padding-top:7px;font-size:12px;color:#453755}
       .review-panel p{margin:3px 0}.review-panel strong{display:block}
       .product-link{display:inline-block;margin-top:7px;font-size:13px;color:#5733a1}
-      .sizes{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px;max-height:120px;overflow:auto}.sizes:empty{display:none}.size-group{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:flex-end;width:100%}.widget .sizes button[data-recommended=true]{background:#d8f3df;border-color:#31834e;color:#164926}
+      .sizes{width:100%;display:flex;justify-content:flex-start;flex-wrap:wrap;gap:5px;max-height:120px;overflow:auto}.sizes:empty{display:none}.size-group{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:flex-start;width:100%}.widget .sizes button[data-recommended=true]{background:#eee3ff;border-color:#a984e4;color:#48277c}
       .sizes button[data-recommended=true][aria-pressed=true]{outline:2px solid #633cbb;outline-offset:-2px}
       .sizes button[data-recommended=true]::after{content:'추천';margin-left:5px;font-size:10px;font-weight:700}
       .size-group>span{font-size:12px;margin-right:4px}
-      .sizes button[aria-pressed=true]{background:#eee4ff;border-color:#7651c7}
+      .sizes button{min-width:54px;max-width:100%;overflow-wrap:anywhere}.sizes button[aria-pressed=true]{border-color:#633cbb;box-shadow:inset 0 0 0 1px #633cbb}
       .hint{display:block;color:#514466;font-size:12px;margin-top:5px}
       .card-mark{position:fixed;pointer-events:none;border:3px solid #845bc7;border-radius:8px;box-shadow:0 0 0 4px #e6d7ffa0}
       .product-title:empty{display:none}.clear-card{float:right;padding:2px 6px;font-size:11px;margin:0 0 3px 5px}
@@ -92,7 +101,7 @@
       <div class="speech" role="status" hidden><button type="button" class="clear-card" hidden>선택 해제</button><strong class="product-title"></strong><span class="message"></span><ul class="evidence"></ul><small class="hint source"></small><div class="review-panel" hidden></div><a class="product-link" target="_blank" rel="noopener" hidden>상품 상세에서 확인</a></div>
       <div class="sizes" aria-label="핏을 확인할 사이즈"></div>
       <form class="card" hidden>
-        <strong>내 체형과 캐릭터</strong>
+        <strong>내 체형</strong>
         <div class="profile-grid">
           <label>키 (cm)<input name="height" type="number" min="100" max="230" step="0.1" placeholder="170" required></label>
           <label>몸무게 (kg)<input name="weight" type="number" min="25" max="250" step="0.1" placeholder="65" required></label>
@@ -107,8 +116,9 @@
           <small class="hint body-caption"></small>
           <small class="hint">키와 몸무게로 비율을 바꾼 예시 모델이야. 실제 신체 치수는 직접 확인해줘.</small>
         </fieldset>
-        <fieldset>
+        <fieldset class="character-fields">
           <legend>캐릭터 꾸미기</legend>
+          <label>친구 이름<input name="buddyName" maxlength="20" placeholder="예: 보리"></label>
           <div class="avatar-stage"><span class="avatar avatar-preview" aria-label="캐릭터 미리보기" role="img"></span></div>
           <div class="avatar-tabs" aria-label="꾸미기 항목"></div>
           <div class="avatar-options"></div>
@@ -134,11 +144,16 @@
         </fieldset>
         <button type="submit" class="primary">프로필 저장</button>
       </form>
-      <div class="review-check" hidden>
-        <button type="button">후기 연결 확인</button>
-        <p role="status" aria-live="polite"></p>
-      </div>
-      <div class="controls"><span class="avatar floating-avatar" aria-hidden="true"></span><button type="button" class="pick primary">상품 선택</button><button type="button" class="settings" aria-expanded="false">내 체형</button></div>
+      <div class="controls"><button type="button" class="avatar-open" aria-label="캐릭터 꾸미기"><span class="avatar floating-avatar" aria-hidden="true"></span></button><button type="button" class="pick primary">상품 선택</button><button type="button" class="settings" aria-expanded="false">내 체형</button></div>
+      <dialog class="card appearance" aria-labelledby="buddy-title">
+        <h2 id="buddy-title">쇼핑 친구를 만들어 볼까?</h2>
+        <fieldset>
+          <legend>말투</legend>
+          <div class="voice-options"></div>
+          <p class="voice-example" aria-live="polite"></p>
+        </fieldset>
+        <div class="appearance-actions"><button type="button" class="primary save-buddy">친구 저장</button><button type="button" class="skip-buddy">기본 친구로 시작</button></div>
+      </dialog>
     </section>
     <div class="card-mark" hidden></div>
     <div class="overlay" hidden><span class="instruction">상품 사진을 네모로 감싸줘 · Esc 취소</span><div class="selection" hidden></div></div>`;
@@ -155,14 +170,9 @@
   first('.floating-avatar').innerHTML = portrait;
   first('.avatar-preview').innerHTML = portrait;
   const editor = body.bind(form);
-  const defaults = { ...body.defaults, height: null, weight: null, reference: null, fit: 'relaxed' };
+  const defaults = { ...body.defaults, height: null, weight: null, reference: null, fit: 'relaxed', voice: 'kind' };
   let profile = defaults;
   let current = null;
-  let reviewCheckId = '';
-  let reviewCheckSelection = -1;
-  const reviewCheck = first('.review-check');
-  const reviewCheckButton = reviewCheck.querySelector('button');
-  const reviewCheckStatus = reviewCheck.querySelector('p');
   let manualSize = '';
   let lastPath = '';
   let lastSiteSize = '';
@@ -184,6 +194,7 @@
   let reviewKey = '';
   let activeReviews = null;
   let overallReviews = null;
+  const zigzagReviews = new Map();
   const reviewPanel = first('.review-panel');
 
   async function load() {
@@ -194,12 +205,15 @@
     } catch { /* The profile can still be used for this tab. */ }
     syncProfile();
     refresh();
+    if (!profile.buddyReady && !current?.demo && !document.hidden) openBuddy();
   }
 
   function syncProfile() {
     form.elements.reference.value = profile.reference ?? '';
     form.elements.fit.value = profile.fit;
     editor.load(profile);
+    form.elements.buddyName.value = profile.buddyName ?? '';
+    first('.avatar-open').title = profile.buddyName ? profile.buddyName + ' 꾸미기' : '캐릭터 꾸미기';
     body.avatar(first('.floating-avatar'), profile);
   }
 
@@ -270,14 +284,30 @@
         updateReviews();
       });
     }
-    const remote = product.site === 'musinsa' && activeReviews?.id === reviewId ? activeReviews.rows : [];
+    let zigzag;
+    if (product.site === 'zigzag' && runtime?.id) {
+      zigzag = zigzagReviews.get(product.id);
+      if (!zigzag) {
+        zigzag = { rows: null };
+        const state = zigzag;
+        zigzagReviews.set(product.id, state);
+        if (zigzagReviews.size > 16) zigzagReviews.delete(zigzagReviews.keys().next().value);
+        runtime.sendMessage({ type: 'fit-zigzag-reviews', id: product.id }).then(data => {
+          state.rows = (data?.rows ?? []).map(row => reviews.record(row.text, row.option, row.body)).filter(Boolean);
+          state.rows.total = data?.total;
+          updateReviews();
+        }, () => { state.rows = []; updateReviews(); });
+      }
+    }
+    const remote = product.site === 'musinsa' && activeReviews?.id === reviewId ? activeReviews.rows : zigzag?.rows;
     const visible = catalog.visibleReviews(product);
     const rows = remote?.length ? remote : visible;
     if (remote?.total !== undefined) rows.total = remote.total;
     if (remote?.sizeTotal !== undefined) rows.sizeTotal = remote.sizeTotal;
     if (remote?.ai) rows.ai = remote.ai;
-    const overall = product.site === 'musinsa' && overallReviews?.id === product.id ? overallReviews.rows : visible;
-    const result = reviews.overview(rows, size, profile, overall ?? visible);
+    if (rows.total == null) rows.total = visible.total;
+    const overall = product.site === 'musinsa' && overallReviews?.id === product.id ? overallReviews.rows : zigzag ? zigzag.rows : visible;
+    const result = reviews.overview(rows, size, profile, overall?.length ? overall : visible);
     if (remote === null) {
       result.similar = '선택한 사이즈의 공개 후기를 불러오는 중이야.';
       result.selected = result.similar;
@@ -296,7 +326,7 @@
     for (const [heading, detail] of [
       ['선택한 사이즈의 착용 후기', result.selected],
       ['나와 비슷한 체형의 후기', result.similar],
-      ['상품 전체 의견', result.overall]
+      ['전체 요약', result.ai ? '' : result.overall]
     ]) {
       const line = document.createElement('p');
       const title = document.createElement('strong');
@@ -305,9 +335,6 @@
       reviewPanel.append(line);
     }
     if (result.ai) {
-      const heading = document.createElement('strong');
-      heading.textContent = '무신사 AI 요약 · 상품 전체 의견';
-      reviewPanel.append(heading);
       for (const [label, text] of [['좋았던 점', result.ai.positive], ['참고할 점', result.ai.negative]]) {
         if (!text) continue;
         const line = document.createElement('p');
@@ -315,6 +342,9 @@
         line.textContent = label + ' · ' + sentences.slice(0, 240);
         reviewPanel.append(line);
       }
+      const attribution = document.createElement('small');
+      attribution.textContent = '무신사 제공';
+      reviewPanel.append(attribution);
     }
     reviewPanel.hidden = false;
   }
@@ -343,16 +373,16 @@
     }
     if (!explicit && (!result.matches || result.missing.length)) return;
     const source = current.demo ? '예시 데이터' : catalog.label(current.site) + ' 상품 실측';
-    const fallback = fit.fitSummary(size, result);
-    show(fallback, source, result);
+    const summary = fit.fitSummary(size, result);
+    show(fit.voiceSummary(summary, profile.voice), source, result);
     if (location.protocol === 'file:') return;
     // Gemini receives only evaluated clothing facts, with no height, weight or raw body data.
-    const facts = { size, fit: profile.fit, summary: fallback };
+    const facts = { size, fit: profile.fit, summary, voice: profile.voice };
     try {
       const response = runtime?.id
         ? await runtime.sendMessage({ type: 'fit-dialogue', facts })
         : await fetch('/api/dialogue', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(facts), signal: AbortSignal.timeout(4500) }).then(value => value.json());
+            body: JSON.stringify(facts), signal: AbortSignal.timeout(14000) }).then(value => value.json());
       if (revision === responseId && response?.text) show(response.text, `${source} · Gemini`, result);
     } catch { /* The comparison stays visible. */ }
   }
@@ -374,40 +404,6 @@
     host.style.setProperty('--dock-right', right + 'px');
     host.style.setProperty('--dock-bottom', bottom + 'px');
   }
-
-  function syncReviewCheck() {
-    const id = current?.site === 'zigzag' && runtime?.id ? current.id : '';
-    if (id !== reviewCheckId || fetchSequence !== reviewCheckSelection) {
-      reviewCheckSelection = fetchSequence;
-      reviewCheckId = id;
-      reviewCheckButton.disabled = false;
-      reviewCheckStatus.textContent = '';
-    }
-    reviewCheck.hidden = !id;
-  }
-
-  reviewCheckButton.addEventListener('click', async () => {
-    const id = reviewCheckId;
-    const selection = fetchSequence;
-    if (!id) return;
-    reviewCheckButton.disabled = true;
-    reviewCheckStatus.textContent = '첫 페이지와 다음 페이지를 확인하는 중이야…';
-    try {
-      const result = await runtime.sendMessage({ type: 'fit-zigzag-review-check', id });
-      if (reviewCheckId !== id || fetchSequence !== selection) return;
-      if (!result) throw Error('no response');
-      const describe = data => data ? `HTTP ${data.status} · ${data.bytes.toLocaleString('ko-KR')}바이트` : '응답 없음';
-      reviewCheckStatus.textContent = result.ok
-        ? `첫 페이지 ${result.first.count}건 · 다음 페이지 새 후기 ${result.second.newCount}건. 다음 페이지 본문 ${result.second.withText}건 · 구매 옵션 ${result.second.withOption}건 확인.`
-        : `${result.phase} · ${describe(result.page)}. ${result.error}`;
-    } catch {
-      if (reviewCheckId === id && fetchSequence === selection) {
-        reviewCheckStatus.textContent = '확장 프로그램의 백그라운드 응답을 받지 못했어.';
-      }
-    } finally {
-      if (reviewCheckId === id && fetchSequence === selection) reviewCheckButton.disabled = false;
-    }
-  });
 
   function refresh() {
     const detailId = catalog.getId(location.href);
@@ -448,15 +444,17 @@
       detailStatus = 'loading';
       const requestedPage = lastPath;
       const requestedKey = detailKey;
+      const requestedSelection = fetchSequence;
       const query = detail.site === 'musinsa' ? catalog.lookup(detail) :
-        detail.site === 'zigzag' && !zigSizeTab ? catalog.lookupSelected(detail) : catalog.readRendered();
+        zigSizeTab ? catalog.readRendered() : catalog.readRendered().then(data =>
+          data?.sizes.size ? data : catalog.lookupSelected(detail).then(fallback => fallback ?? data));
       query.then(data => {
-        if (lastPath !== requestedPage || detailRequested !== requestedKey) return;
+        if (lastPath !== requestedPage || detailRequested !== requestedKey || fetchSequence !== requestedSelection) return;
         detailStatus = data?.sizes.size ? 'ready' : 'failed';
         if (data) productData = data;
         refresh();
       }, () => {
-        if (lastPath !== requestedPage || detailRequested !== requestedKey) return;
+        if (lastPath !== requestedPage || detailRequested !== requestedKey || fetchSequence !== requestedSelection) return;
         detailStatus = 'failed';
         refresh();
       });
@@ -474,7 +472,6 @@
         ? { ...detail, ...productData, sizes: detail.category === productData.category
           ? new Map([...detail.sizes, ...productData.sizes]) : productData.sizes }
         : detail);
-    syncReviewCheck();
     widget.hidden = !current && !catalog.supported();
     positionMark();
     const active = manualSize || siteSize;
@@ -530,7 +527,7 @@
       } else sizes.replaceChildren(...labels.map(label => button(label, label === active, () => choose(label), label === recommended)));
     }
     const key = JSON.stringify([current?.id, active, [...(current?.sizes ?? [])],
-      profile.reference, profile.fit, profile.measures, profile.garment, inspected, detailStatus, selectionNotice]);
+      profile.reference, profile.fit, profile.voice, profile.measures, profile.garment, inspected, detailStatus, selectionNotice]);
     if (key === signature) return;
     signature = key;
     revision++;
@@ -541,7 +538,8 @@
     else if (detail && !labels.length && detailStatus === 'loading') show('실측을 불러오는 중이야…');
     else if (detail?.site === 'zigzag' && !labels.length && detailStatus === 'failed') {
       show('실측을 자동으로 불러오지 못했어. 사이즈 탭을 열면 실측을 확인할 수 있어.');
-    } else answer(inspected);
+    } else if (detail && !labels.length && detailStatus === 'failed') answer(true);
+    else answer(inspected);
   }
 
   async function chooseCard(card) {
@@ -588,12 +586,71 @@
     } finally { automaticBusy = false; }
   }
 
+  const appearance = first('.appearance');
+  const characterFields = first('.character-fields');
+  const fieldsHome = document.createComment('character fields');
+  characterFields.before(fieldsHome);
+  let draftVoice = 'kind';
+  const voiceOptions = first('.voice-options');
+  function chooseVoice(voice) {
+    draftVoice = Object.hasOwn(fit.voices, voice) ? voice : 'kind';
+    first('.voice-example').textContent = fit.voices[draftVoice].example;
+    for (const button of voiceOptions.children) {
+      button.setAttribute('aria-pressed', String(button.dataset.voice === draftVoice));
+    }
+  }
+  for (const [voice, { label }] of Object.entries(fit.voices)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.dataset.voice = voice;
+    button.addEventListener('click', () => chooseVoice(voice));
+    voiceOptions.append(button);
+  }
+  function openBuddy() {
+    if (appearance.open) return;
+    first('.skip-buddy').textContent = profile.buddyReady ? '닫기' : '기본 친구로 시작';
+    chooseVoice(profile.voice);
+    first('.voice-options').closest('fieldset').before(characterFields);
+    for (const control of characterFields.querySelectorAll('input, select')) control.setAttribute('form', 'fit-buddy-profile');
+    host.dataset.appearance = '';
+    appearance.showModal();
+  }
+  form.id = 'fit-buddy-profile';
+  appearance.addEventListener('close', () => {
+    fieldsHome.after(characterFields);
+    delete host.dataset.appearance;
+    syncProfile();
+  });
+  async function saveBuddy(useDefault) {
+    const styles = Object.fromEntries(['skin','hair','style','outfit','face','glasses'].map(key => {
+      const input = form.elements[key];
+      return [key, useDefault ? defaults[key] : key === 'glasses' ? input.checked : input.value];
+    }));
+    profile = { ...profile, ...styles, buddyReady: true,
+      voice: useDefault ? 'kind' : draftVoice,
+      buddyName: useDefault ? '' : form.elements.buddyName.value.trim() };
+    appearance.close();
+    fieldsHome.after(characterFields);
+    syncProfile();
+    refresh();
+    try {
+      if (storage) await storage.set({ profile });
+      else localStorage.setItem('fit-buddy-profile', JSON.stringify(profile));
+    } catch { /* The current profile is already applied. */ }
+  }
+  first('.avatar-open').addEventListener('click', openBuddy);
+  first('.save-buddy').addEventListener('click', () => saveBuddy(false));
+  first('.skip-buddy').addEventListener('click', () => profile.buddyReady ? appearance.close() : saveBuddy(true));
+  appearance.addEventListener('cancel', event => {
+    if (!profile.buddyReady) { event.preventDefault(); saveBuddy(true); }
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const values = editor.values();
     if (!body.validMetrics(values.height, values.weight)) return;
     const reference = form.elements.reference.valueAsNumber;
-    profile = { ...values, reference: Number.isFinite(reference) ? reference : null,
+    profile = { ...profile, ...values, reference: Number.isFinite(reference) ? reference : null,
       fit: form.elements.fit.value };
     syncProfile();
     form.hidden = true;
@@ -701,6 +758,8 @@
     productData = null;
     manualSize = '';
     inspected = false;
+    detailRequested = '';
+    detailStatus = '';
     signature = '';
     refresh();
   });
