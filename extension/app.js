@@ -149,7 +149,7 @@
         <h2 id="buddy-title">쇼핑 친구를 만들어 볼까?</h2>
         <fieldset>
           <legend>말투</legend>
-          <div class="voice-options"></div>
+          <div class="voice-options"><button type="button" class="blunt-toggle" aria-pressed="false">팩폭</button></div>
           <p class="voice-example" aria-live="polite"></p>
         </fieldset>
         <div class="appearance-actions"><button type="button" class="primary save-buddy">친구 저장</button><button type="button" class="skip-buddy">기본 친구로 시작</button></div>
@@ -170,7 +170,7 @@
   first('.floating-avatar').innerHTML = portrait;
   first('.avatar-preview').innerHTML = portrait;
   const editor = body.bind(form);
-  const defaults = { ...body.defaults, height: null, weight: null, reference: null, fit: 'relaxed', voice: 'kind' };
+  const defaults = { ...body.defaults, height: null, weight: null, reference: null, fit: 'relaxed', voice: '' };
   let profile = defaults;
   let current = null;
   let manualSize = '';
@@ -349,6 +349,8 @@
     reviewPanel.hidden = false;
   }
 
+  const dialogueCache = new Map();
+
   async function answer(explicit) {
     const responseId = ++revision;
     if (!current || (selectedCard && !productData)) {
@@ -374,17 +376,40 @@
     if (!explicit && (!result.matches || result.missing.length)) return;
     const source = current.demo ? '예시 데이터' : catalog.label(current.site) + ' 상품 실측';
     const summary = fit.fitSummary(size, result);
-    show(fit.voiceSummary(summary, profile.voice), source, result);
-    if (location.protocol === 'file:') return;
-    // Gemini receives only evaluated clothing facts, with no height, weight or raw body data.
+    if (profile.voice !== 'blunt') {
+      show(summary, source, result);
+      return;
+    }
+    const fallback = fit.voiceSummary(summary, profile.voice);
+    if (location.protocol === 'file:') {
+      show(fallback, source, result);
+      return;
+    }
     const facts = { size, fit: profile.fit, summary, voice: profile.voice };
-    try {
-      const response = runtime?.id
-        ? await runtime.sendMessage({ type: 'fit-dialogue', facts })
-        : await fetch('/api/dialogue', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(facts), signal: AbortSignal.timeout(14000) }).then(value => value.json());
-      if (revision === responseId && response?.text) show(response.text, `${source} · Gemini`, result);
-    } catch { /* The comparison stays visible. */ }
+    const key = JSON.stringify(facts);
+    let entry = dialogueCache.get(key);
+    if (entry?.text) {
+      show(entry.text, `${source} · Gemini`, result);
+      return;
+    }
+    show(fallback, `${source} · 말투 적용 중…`, result);
+    if (!entry) {
+      entry = {};
+      const request = runtime?.id
+        ? runtime.sendMessage({ type: 'fit-dialogue', facts })
+        : fetch('/api/dialogue', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: key, signal: AbortSignal.timeout(14000) }).then(value => value.json());
+      entry.pending = request.catch(() => null).then(response => {
+        if (response?.text) entry.text = response.text;
+        else if (dialogueCache.get(key) === entry) dialogueCache.delete(key);
+      });
+      dialogueCache.set(key, entry);
+      if (dialogueCache.size > 100) dialogueCache.delete(dialogueCache.keys().next().value);
+    }
+    await entry.pending;
+    if (revision === responseId) {
+      show(entry.text || fallback, entry.text ? `${source} · Gemini` : source, result);
+    }
   }
 
   function positionMark() {
@@ -590,23 +615,14 @@
   const characterFields = first('.character-fields');
   const fieldsHome = document.createComment('character fields');
   characterFields.before(fieldsHome);
-  let draftVoice = 'kind';
-  const voiceOptions = first('.voice-options');
+  let draftVoice = '';
+  const bluntToggle = first('.blunt-toggle');
   function chooseVoice(voice) {
-    draftVoice = Object.hasOwn(fit.voices, voice) ? voice : 'kind';
-    first('.voice-example').textContent = fit.voices[draftVoice].example;
-    for (const button of voiceOptions.children) {
-      button.setAttribute('aria-pressed', String(button.dataset.voice === draftVoice));
-    }
+    draftVoice = voice === 'blunt' ? 'blunt' : '';
+    bluntToggle.setAttribute('aria-pressed', String(Boolean(draftVoice)));
+    first('.voice-example').textContent = draftVoice ? fit.bluntVoice.example : '기본 핏 요약을 보여줘.';
   }
-  for (const [voice, { label }] of Object.entries(fit.voices)) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label;
-    button.dataset.voice = voice;
-    button.addEventListener('click', () => chooseVoice(voice));
-    voiceOptions.append(button);
-  }
+  bluntToggle.addEventListener('click', () => chooseVoice(draftVoice ? '' : 'blunt'));
   function openBuddy() {
     if (appearance.open) return;
     first('.skip-buddy').textContent = profile.buddyReady ? '닫기' : '기본 친구로 시작';
@@ -628,7 +644,7 @@
       return [key, useDefault ? defaults[key] : key === 'glasses' ? input.checked : input.value];
     }));
     profile = { ...profile, ...styles, buddyReady: true,
-      voice: useDefault ? 'kind' : draftVoice,
+      voice: useDefault ? '' : draftVoice,
       buddyName: useDefault ? '' : form.elements.buddyName.value.trim() };
     appearance.close();
     fieldsHome.after(characterFields);

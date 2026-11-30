@@ -4,17 +4,18 @@
     hair: { dark: '#382938', brown: '#654336', amber: '#ad672f' },
     outfit: { lilac: '#9977d1', mint: '#538f85', navy: '#4c5e91' }
   };
-  const defaults = { height: 170, weight: 65, skin: 'light',
+  const example = { height: 170, weight: 65 };
+  const defaults = { ...example, skin: 'light',
     hair: 'dark', style: 'short', outfit: 'lilac', face: 'round', glasses: false };
   const validMetrics = (height, weight) => Number.isFinite(height) && height >= 100 && height <= 230 &&
     Number.isFinite(weight) && weight >= 25 && weight <= 250;
   const clamp = (number, min, max) => Math.min(max, Math.max(min, number));
 
   const measures = {
-    shoulder: ['어깨너비', 24, 68, 42], chest: ['가슴둘레', 50, 170, 92],
-    waist: ['허리둘레', 45, 174, 76], hip: ['엉덩이둘레', 50, 178, 96],
-    thigh: ['허벅지둘레', 25, 105, 54], arm: ['팔 길이', 35, 84, 57],
-    inseam: ['다리 안쪽 길이', 40, 108, 75]
+    shoulder: ['어깨너비', 68, 42], chest: ['가슴둘레', 170, 92],
+    waist: ['허리둘레', 174, 76], hip: ['엉덩이둘레', 178, 96],
+    thigh: ['허벅지둘레', 105, 54], arm: ['팔 길이', 84, 57],
+    inseam: ['다리 안쪽 길이', 108, 75]
   };
   const choices = {
     '얼굴': { face: [['round','둥근 얼굴'],['soft','부드러운 얼굴'],['square','각진 얼굴']],
@@ -26,30 +27,30 @@
   };
 
   function model(height, weight, values = {}) {
-    const h = height / 170;
-    const width = Math.sqrt(weight / (65 * h));
-    const factor = key => Number.isFinite(values[key]) ? clamp(values[key] / measures[key][3], .65, 1.65) : 1;
+    const h = height / example.height;
+    const width = Math.sqrt(weight / (example.weight * h));
+    const factor = key => Number.isFinite(values[key]) ? clamp(values[key] / measures[key][2], .65, 1.65) : 1;
     const shoulder = factor('shoulder');
     const hips = factor('hip');
     const legs = factor('inseam');
     const arm = factor('arm');
     const parts = [];
-    const part = (x, y, rx, ry, rz, color, tilt = 0, z = 0) => {
+    const part = (x, y, rx, ry, rz, color, region = '', tilt = 0, z = 0) => {
       parts.push({ x: x * width, y: y * h, z: z * width, rx: rx * width,
-        ry: ry * h, rz: rz * width, color, tilt });
+        ry: ry * h, rz: rz * width, color, region, tilt });
     };
     part(0, 0.86, .101, .126, .100, 'skin');
     part(0, .726, .053, .061, .052, 'skin');
-    part(0, .615, .181 * shoulder * Math.sqrt(factor('chest')), .116, .096 * factor('chest'), 'shirt');
-    part(0, .475, .143 * factor('waist'), .145, .090 * factor('waist'), 'shirt');
-    part(0, .329, .155 * hips, .096, .091 * factor('hip'), 'pants');
+    part(0, .615, .181 * shoulder * Math.sqrt(factor('chest')), .116, .096 * factor('chest'), 'shirt', 'chest');
+    part(0, .475, .143 * factor('waist'), .145, .090 * factor('waist'), 'shirt', 'waist');
+    part(0, .329, .155 * hips, .096, .091 * factor('hip'), 'pants', 'hip');
     for (const side of [-1, 1]) {
-      part(side * .172 * shoulder, .595, .056, .106 * arm, .057, 'shirt', side * .18);
-      part(side * .215 * shoulder, .595 - .125 * arm, .042, .114 * arm, .044, 'skin', side * .25);
-      part(side * .248 * shoulder, .595 - .260 * arm, .036, .068, .038, 'skin', side * .12);
-      part(side * .080 * hips, .19 + .037 * legs, .076 * factor('thigh'), .142 * legs, .077 * factor('thigh'), 'pants', side * .04);
-      part(side * .090 * hips, .067 * legs, .056, .123 * legs, .058, 'pants', side * -.02);
-      part(side * .093 * hips, -.018, .063, .042, .091, 'shoe', 0, .028);
+      part(side * .172 * shoulder, .595, .056, .106 * arm, .057, 'shirt', 'upper-arm', side * .18);
+      part(side * .215 * shoulder, .595 - .125 * arm, .042, .114 * arm, .044, 'skin', 'forearm', side * .25);
+      part(side * .248 * shoulder, .595 - .260 * arm, .036, .068, .038, 'skin', 'hand', side * .12);
+      part(side * .080 * hips, .19 + .037 * legs, .076 * factor('thigh'), .142 * legs, .077 * factor('thigh'), 'pants', 'thigh', side * .04);
+      part(side * .090 * hips, .067 * legs, .056, .123 * legs, .058, 'pants', 'lower-leg', side * -.02);
+      part(side * .093 * hips, -.018, .063, .042, .091, 'shoe', '', 0, .028);
     }
     return parts;
   }
@@ -64,8 +65,6 @@
     const sine = Math.sin(angle);
     const floor = pixels * .91;
     const faces = [];
-    const activeZones = { shoulder: [.54,.76], chest: [.54,.69], waist: [.41,.54],
-      hip: [.27,.40], thigh: [.13,.31], arm: [.31,.60], inseam: [.00,.28] };
     for (const part of model(height, weight, values)) {
       const ct = Math.cos(part.tilt), st = Math.sin(part.tilt);
       function point(lat, lon) {
@@ -87,9 +86,13 @@
           const lon = (column + .5) * 2 * Math.PI / columns - angle;
           const nx = Math.sin(lat) * Math.cos(lon), nz = Math.sin(lat) * Math.sin(lon);
           if (nz < -.12) continue;
+          const selected = activeMeasure && (part.region === activeMeasure ||
+            (activeMeasure === 'shoulder' && part.region === 'upper-arm' && row <= 2) ||
+            (activeMeasure === 'arm' && ['upper-arm', 'forearm'].includes(part.region)) ||
+            (activeMeasure === 'inseam' && ['thigh', 'lower-leg'].includes(part.region) &&
+              Math.cos(lon + angle) * part.x < 0));
           faces.push({ vertices, depth: vertices.reduce((sum, v) => sum + v[2], 0) / 4,
-            color: activeZones[activeMeasure] && part.y / (height / 170) >= activeZones[activeMeasure][0] &&
-              part.y / (height / 170) <= activeZones[activeMeasure][1] ? '#c184ec' : colors[part.color], light: clamp(.88 + .30 * (-.5 * nx + .48 * Math.cos(lat) + .7 * nz), .55, 1.16) });
+            color: selected ? '#c184ec' : colors[part.color], light: clamp(.88 + .30 * (-.5 * nx + .48 * Math.cos(lat) + .7 * nz), .55, 1.16) });
         }
       }
     }
@@ -132,15 +135,15 @@
       bottom: form.querySelector('.garment-bottom')
     };
     let activeMeasure = '';
-    for (const [key, [label, min, max, sample]] of Object.entries(measures)) {
+    for (const [key, [label, max, sample]] of Object.entries(measures)) {
       const row = document.createElement('div');
       row.className = 'measure-pair';
       const numberLabel = document.createElement('label');
       numberLabel.textContent = label + ' (cm)';
       const number = document.createElement('input');
-      Object.assign(number, { type: 'number', min, max, step: .1, name: 'body-' + key, placeholder: sample });
+      Object.assign(number, { type: 'number', max, step: .1, name: 'body-' + key, placeholder: sample });
       const slider = document.createElement('input');
-      Object.assign(slider, { type: 'range', min, max, step: .1, value: sample });
+      Object.assign(slider, { type: 'range', min: 0, max, step: .1, value: sample });
       slider.setAttribute('aria-label', label + ' 조절');
       numberLabel.append(number);
       row.append(numberLabel, slider);
@@ -210,12 +213,12 @@
       const valid = validMetrics(height, weight);
       caption.textContent = valid
         ? `${height}cm · ${weight}kg 기준. 마우스로 돌리거나 회전 버튼을 눌러 비교해.`
-        : '키와 몸무게를 입력하면 모델 비율이 반영돼.';
+        : '예시 체형 · 170cm / 65kg. 키와 몸무게를 입력하면 미리보기가 바뀌어.';
       const profile = values();
       avatar(avatarPreview, profile);
       const colors = { skin: palette.skin[profile.skin], shirt: palette.outfit[profile.outfit],
         pants: '#57536f', shoe: '#3b374c' };
-      render(previewCanvas, valid ? height : 170, valid ? weight : 65,
+      render(previewCanvas, valid ? height : example.height, valid ? weight : example.weight,
         rotation, colors, profile.measures, activeMeasure);
     }
     function refresh() {
@@ -223,7 +226,7 @@
     }
     function numbers(keys, prefix) {
       return Object.fromEntries(keys.map(key => [key, get(prefix + key)?.valueAsNumber])
-        .filter(([, value]) => Number.isFinite(value)));
+        .filter(([, value]) => Number.isFinite(value) && value > 0));
     }
     function values() {
       return { height: get('height').valueAsNumber, weight: get('weight').valueAsNumber,
@@ -238,7 +241,7 @@
         if (key === 'glasses') get(key).checked = value;
         else get(key).value = value;
       }
-      for (const [key, [, , , sample]] of Object.entries(measures)) {
+      for (const [key, [, , sample]] of Object.entries(measures)) {
         const input = get('body-' + key);
         input.value = profile.measures?.[key] ?? '';
         input.closest('.measure-pair').querySelector('[type=range]').value = input.value || sample;
